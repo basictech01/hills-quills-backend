@@ -9,16 +9,16 @@ export const errorHandler: ErrorRequestHandler = (
     next: NextFunction
 ): void => {
   // Log error for debugging (in production, use proper logging service)
-  console.log('Error occurred:', {
-    message: error.message,
-    stack: error.stack,
-    url: req.url,
-    method: req.method,
-    body: req.body,
-    params: req.params,
-    query: req.query,
-    timestamp: new Date().toISOString(),
-  });
+  // console.log('Error occurred:', {
+  //   message: error.message,
+  //   stack: error.stack,
+  //   url: req.url,
+  //   method: req.method,
+  //   body: req.body,
+  //   params: req.params,
+  //   query: req.query,
+  //   timestamp: new Date().toISOString(),
+  // });
 
   // Handle RequestError (our custom errors)
   if (error instanceof RequestError) {

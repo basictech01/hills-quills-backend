@@ -10,6 +10,7 @@
        "@customTypes/*": ["customTypes/*"],
        "@services/*": ["services/*"],
        "@repository/*": ["repository/*"],
+       "@types/*": ["types/*"],
      },
     /* Visit https://aka.ms/tsconfig to read more about this file */
 
@@ -37,7 +38,7 @@
     // "moduleDetection": "auto",                        /* Control what method is used to detect module-format JS files. */
 
     /* Modules */
-    "module": "commonjs",
+    "module": "ESNext",
     "moduleResolution": "node",    
     "allowImportingTsExtensions": true,   
     "noEmit": true,                         /* Specify what module code is generated. */

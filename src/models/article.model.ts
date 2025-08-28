@@ -4,24 +4,20 @@ export const CREATE_ARTICLE_TABLE = `
 CREATE TABLE articles (
   id             INT AUTO_INCREMENT PRIMARY KEY,
   author_id      INT NOT NULL,
-  title          VARCHAR(255) NOT NULL,
+  title          text NOT NULL,
   description    TEXT,
   content        LONGTEXT,
   category       VARCHAR(100) NOT NULL,
   region         VARCHAR(100),
-  tags           JSON,
-  image          VARCHAR(255),
+  image          text,
   status         ENUM('draft','pending','approved','rejected') NOT NULL DEFAULT 'draft',
   rejection_reason TEXT,
-  is_top_news    BOOLEAN NOT NULL DEFAULT FALSE,
-  views_count    INT NOT NULL DEFAULT 0,
   publish_date   DATETIME,
   created_at     DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
   updated_at     DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
   INDEX idx_status (status),
   INDEX idx_category (category),
   INDEX idx_region (region),
-  INDEX idx_top_news (is_top_news),
   INDEX idx_publish_date (publish_date),
   FULLTEXT INDEX idx_search (title, content)
 )`;
@@ -32,19 +28,28 @@ export interface Article extends RowDataPacket {
   id: number;
   author_id: number;
   title: string;
-  description: string | null;
-  content: string | null;
+  description: string;
+  content: string;
   category: string;
-  region: string | null;
-  tags: string[] | null;
-  image: string | null;
+  region: string;
+  image: string;
   status: 'draft' | 'pending' | 'approved' | 'rejected';
   rejection_reason: string | null;
-  is_top_news: boolean;
-  views_count: number;
   publish_date: Date | null;
   created_at: Date;
   updated_at: Date;
+}
+
+export interface ArticlePublishedView extends RowDataPacket {
+  id: number;
+  author_id: number;
+  title: string;
+  description: string;
+  content: string;
+  category: string;
+  region: string;
+  image: string;
+  publish_date: Date ;
 }
 
 export interface ArticleWithAuthor extends Article {
@@ -55,24 +60,12 @@ export interface ArticleWithAuthor extends Article {
   author_profession: string;
 }
 
-export interface CreateArticleRequest {
-  title: string;
-  description?: string;
-  content: string;
-  category: string;
-  region?: string;
-  tags?: string[];
-  image: string;
-}
-
-export interface UpdateArticleRequest {
-  title?: string;
-  description?: string;
-  content?: string;
-  category?: string;
-  region?: string;
-  tags?: string[];
-  image?: string;
+export interface ArticlePublishedViewWithAuthor extends ArticlePublishedView {
+  author_name: string;
+  author_email: string;
+  author_profile_photo_url: string;
+  author_about: string;
+  author_profession: string;
 }
 
 export interface ArticleFilters {
@@ -103,101 +96,81 @@ export interface ArticleTrending extends RowDataPacket, ArticleWithAuthor {
 }
 
 // Predefined categories for Uttarakhand tourism news
-export const ARTICLE_CATEGORIES = [
-  'Culture & Heritage',
-  'Adventure Tourism',
-  'Religious Tourism',
-  'Hill Stations',
-  'Wildlife & Nature',
-  'Trekking & Hiking',
-  'Pilgrimage',
-  'Local Festivals',
-  'Travel Guide',
-  'Food & Cuisine',
-  'Accommodation',
-  'Transportation',
-  'From Districts',
-  'Breaking News',
-  'Government Initiatives',
-  'Seasonal Tourism'
-] as const;
+export enum ArticleCategory {
+  Politics = "politics",
+  Defence = "defence",
+  Economy = "economy",
+  Environment = "environment",
+  Education = "education",
+  Health = "health",
+  Tourism = "tourism",
+  Culture = "culture",
+  Unknown = "unknown",
+}
 
-export type ArticleCategory = typeof ARTICLE_CATEGORIES[number];
+export function toArticleCategory(value: string): ArticleCategory  {
+  const normalized = value.trim().toLowerCase();
+
+  const mapping: Record<string, ArticleCategory> = {
+    politics: ArticleCategory.Politics,
+    defence: ArticleCategory.Defence,
+    economy: ArticleCategory.Economy,
+    environment: ArticleCategory.Environment,
+    education: ArticleCategory.Education,
+    health: ArticleCategory.Health,
+    tourism: ArticleCategory.Tourism,
+    culture: ArticleCategory.Culture,
+  };
+
+  if (normalized === '' || !Object.keys(mapping).includes(normalized)) {
+    return ArticleCategory.Unknown;
+  }
+
+  return mapping[normalized];
+}
+
+export function toUttarakhandRegion(value: string): UttarakhandRegion {
+  const normalized = value.trim().toLowerCase();
+
+  const mapping: Record<string, UttarakhandRegion> = {
+    almora: UttarakhandRegion.Almora,
+    bageshwar: UttarakhandRegion.Bageshwar,
+    chamoli: UttarakhandRegion.Chamoli,
+    champawat: UttarakhandRegion.Champawat,
+    dehradun: UttarakhandRegion.Dehradun,
+    haridwar: UttarakhandRegion.Haridwar,
+    nainital: UttarakhandRegion.Nainital,
+    paurigarhwal: UttarakhandRegion.PauriGarhwal,
+    pithoragarh: UttarakhandRegion.Pithoragarh,
+    rudraprayag: UttarakhandRegion.Rudraprayag,
+    tehrigarhwal: UttarakhandRegion.TehriGarhwal,
+    udhamsinghnagar: UttarakhandRegion.UdhamSinghNagar,
+    uttarkashi: UttarakhandRegion.Uttarkashi,
+  };
+
+  if (normalized === '' || !Object.keys(mapping).includes(normalized)) {
+    return UttarakhandRegion.Unknown;
+  }
+
+  return mapping[normalized];
+}
 
 // Uttarakhand districts and regions
-export const UTTARAKHAND_REGIONS = [
-  'Dehradun',
-  'Haridwar',
-  'Rishikesh',
-  'Uttarakhand',
-  'Mussoorie',
-  'Nainital',
-  'Almora',
-  'Pithoragarh',
-  'Chamoli',
-  'Rudraprayag',
-  'Tehri Garhwal',
-  'Pauri Garhwal',
-  'Uttarkashi',
-  'Bageshwar',
-  'Champawat',
-  'Kumaon',
-  'Garhwal',
-  'Char Dham',
-  'Valley of Flowers',
-  'Jim Corbett',
-  'Kedarnath',
-  'Badrinath',
-  'Gangotri',
-  'Yamunotri'
-] as const;
-
-export type UttarakhandRegion = typeof UTTARAKHAND_REGIONS[number];
-
-// Article status flow validation
-export const ARTICLE_STATUS_TRANSITIONS: Record<Article['status'], Article['status'][]> = {
-  draft: ['pending'],
-  pending: ['approved', 'rejected'],
-  approved: [],
-  rejected: ['pending']
-};
-
-export function canTransitionStatus(currentStatus: Article['status'], newStatus: Article['status']): boolean {
-  return ARTICLE_STATUS_TRANSITIONS[currentStatus].includes(newStatus);
-}
-
-export function validateArticleCategory(category: string): boolean {
-  return ARTICLE_CATEGORIES.includes(category as ArticleCategory);
-}
-
-export function validateUttarakhandRegion(region: string): boolean {
-  return UTTARAKHAND_REGIONS.includes(region as UttarakhandRegion);
-}
-
-// New tag validation functions
-export function validateTags(tags: string[]): boolean {
-  if (!Array.isArray(tags)) return false;
-  if (tags.length > 10) return false; // Maximum 10 tags
-  
-  return tags.every(tag => {
-    if (typeof tag !== 'string') return false;
-    const trimmedTag = tag.trim();
-    if (trimmedTag.length < 2 || trimmedTag.length > 30) return false; // Tag length between 2-30 characters
-    if (!/^[a-zA-Z0-9\s\-_]+$/.test(trimmedTag)) return false; // Only alphanumeric, spaces, hyphens, underscores
-    return true;
-  });
-}
-
-export function sanitizeTags(tags: string[]): string[] {
-  if (!Array.isArray(tags)) return [];
-  
-  return tags
-    .map(tag => tag.trim().toLowerCase())
-    .filter((tag, index, arr) => {
-      // Remove duplicates and empty tags
-      return tag.length >= 2 && tag.length <= 30 && arr.indexOf(tag) === index;
-    })
-    .slice(0, 10); // Limit to 10 tags
+export enum UttarakhandRegion {
+  Almora = "Almora",
+  Bageshwar = "Bageshwar",
+  Chamoli = "Chamoli",
+  Champawat = "Champawat",
+  Dehradun = "Dehradun",
+  Haridwar = "Haridwar",
+  Nainital = "Nainital",
+  PauriGarhwal = "Pauri Garhwal",
+  Pithoragarh = "Pithoragarh",
+  Rudraprayag = "Rudraprayag",
+  TehriGarhwal = "Tehri Garhwal",
+  UdhamSinghNagar = "Udham Singh Nagar",
+  Uttarkashi = "Uttarkashi",
+  Unknown = "Unknown",
 }
 
 // Pagination helper

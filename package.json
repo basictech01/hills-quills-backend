@@ -4,7 +4,7 @@
   "main": "dist/app.js",
   "type": "module",
   "scripts": {
-    "test": "jest",
+    "test": "jest --config=jest.config.js",
     "start": "node dist/app.js",
     "dev": "npx tsx watch src/app.ts",
     "build": "tsc",
@@ -19,7 +19,7 @@
     "cloudinary": "^1.41.3",
     "cookie-parser": "^1.4.7",
     "cors": "^2.8.5",
-    "dotenv": "^16.5.0",
+    "dotenv": "^17.2.1",
     "express": "^5.1.0",
     "express-rate-limit": "^7.5.0",
     "glob": "^9.3.5",

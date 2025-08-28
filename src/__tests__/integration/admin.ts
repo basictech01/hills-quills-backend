@@ -5,9 +5,8 @@ import mysql from 'mysql2/promise';
 import adminRouter from '../../routes/admin.route.ts';
 import { db } from '../../database/db.ts';
 import { CREATE_ADMIN_TABLE_QUERY, ADMIN_TABLE } from '../../models/admin.model.ts';
-import { createAuthToken } from '../../utils/jwt.ts';
-import { AUTHOR_TABLE, CREATE_AUTHOR_TABLE } from '@models/author.model.ts';
-import { ARTICLE_TABLE, CREATE_ARTICLE_TABLE } from '@models/article.model.ts';
+import { createAuthToken, createRefreshToken } from '../../utils/jwt.ts';
+import bcrypt from 'bcryptjs';
 
 let mockPool: any;
 let container: any;
@@ -25,42 +24,34 @@ jest.mock('../../database/db.ts', () => ({
 // Mock JWT secret for testing
 jest.mock('../../config/env.ts', () => ({
     JWT_SECRET: 'test-secret',
+    JWT_EXPIRES_IN: '1h'
 }));
 
 async function setupDatabase() {
     const connection = await mockPool.getConnection();
     await connection.query(CREATE_ADMIN_TABLE_QUERY);
-    await connection.query(CREATE_AUTHOR_TABLE);
-    await connection.query(CREATE_ARTICLE_TABLE);
     await connection.release();
 }
 
 async function tearDownDatabase() {
     const connection = await mockPool.getConnection();
     await connection.query(`DROP TABLE IF EXISTS ${ADMIN_TABLE}`);
-    await connection.query(`DROP TABLE IF EXISTS ${AUTHOR_TABLE}`);
-    await connection.query(`DROP TABLE IF EXISTS ${ARTICLE_TABLE}`);
     await connection.release();
 }
 
 async function resetAdminTable() {
     const connection = await mockPool.getConnection();
     await connection.query(`DELETE FROM ${ADMIN_TABLE}`);
+    
+    // Create test admin with hashed password
+    const hashedPassword = await bcrypt.hash('testpassword123', 12);
+    const hashedPassword2 = await bcrypt.hash('editorpassword', 12);
+    
     await connection.query(`
-        INSERT INTO admins (id, username, email, password_hash, role, created_at) VALUES
-        (1, 'superadmin', 'superadmin@example.com', '$2b$10$abcdefghijklmnopqrstuv', 'super', '2025-08-12 10:00:00'),
-        (2, 'editor1', 'editor1@example.com', '$2b$10$zyxwvutsrqponmlkjihgf', 'editor', '2025-08-12 11:00:00'),
-        (3, 'editor2', 'editor2@example.com', '$2b$10$1234567890abcdef12345', 'editor', '2025-08-12 12:00:00');
-    `);
-    await connection.query(`DELETE FROM ${AUTHOR_TABLE}`);
-    await connection.query(`
-        INSERT INTO authors (id, name, email, password_hash, about, profession, profile_photo_url, is_active, created_at) VALUES
-        (1, 'John Doe', 'john@example.com', '$2b$10$abcdefghijklmnopqrstuv', 'Experienced writer', 'Journalist', 'https://example.com/john.jpg', true, '2025-01-01 10:00:00'),
-        (2, 'Jane Smith', 'jane@example.com', '$2b$10$zyxwvutsrqponmlkjihgf', 'Creative storyteller', 'Novelist', 'https://example.com/jane.jpg', true, '2025-01-01 11:00:00'),
-        (3, 'Bob Wilson', 'bob@example.com', '$2b$10$1234567890abcdef12345', 'Tech enthusiast', 'Tech Writer', 'https://example.com/bob.jpg', false, '2025-01-01 12:00:00'),
-        (4, 'Alice Brown', 'alice@example.com', '$2b$10$fedcba9876543210fedcb', 'Food lover', 'Food Blogger', 'https://example.com/alice.jpg', true, '2025-01-01 13:00:00'),
-        (5, 'Charlie Davis', 'charlie@example.com', '$2b$10$mnopqrstuabcdefhijkl', 'Travel expert', 'Travel Writer', 'https://example.com/charlie.jpg', true, '2025-01-01 14:00:00');
-    `);
+        INSERT INTO admins (id, email, password_hash, role, created_at) VALUES
+        (1, 'superadmin@example.com', ?, 'super', '2025-01-12 10:00:00'),
+        (2, 'editor1@example.com', ?, 'editor', '2025-01-12 11:00:00');
+    `, [hashedPassword, hashedPassword2]);
     await connection.release();
 }
 
@@ -112,20 +103,68 @@ beforeEach(async () => {
 });
 
 describe('Admin Routes Integration Tests', () => {
-    describe('PUT /admin/profile', () => {
+    describe('GET /', () => {
+        it('should get admin profile successfully', async () => {
+            const adminToken = createAuthToken({
+                id: 1,
+                is_admin: true,
+                email: 'superadmin@example.com'
+            });
+            
+            const response = await request(app)
+                .get('/admin')
+                .set('Authorization', `Bearer ${adminToken}`);
+
+            expect(response.status).toBe(200);
+            expect(response.body.success).toBe(true);
+            expect(response.body.message).toBe('Profile retrieved successfully');
+            expect(response.body.data).toBeDefined();
+            expect(response.body.data.id).toBe(1);
+            expect(response.body.data.email).toBe('superadmin@example.com');
+        });
+
+        it('should fail without authentication', async () => {
+            const response = await request(app)
+                .get('/admin');
+
+            expect(response.status).toBe(401);
+        });
+
+        it('should fail with invalid token', async () => {
+            const response = await request(app)
+                .get('/admin')
+                .set('Authorization', 'Bearer invalid-token');
+
+            expect(response.status).toBe(401);
+        });
+
+        it('should fail for non-admin users', async () => {
+            const userToken = createAuthToken({
+                id: 1,
+                is_admin: false,
+                email: 'user@example.com'
+            });
+            
+            const response = await request(app)
+                .get('/admin')
+                .set('Authorization', `Bearer ${userToken}`);
+
+            expect(response.status).toBe(403);
+        });
+    });
+
+    describe('PUT /', () => {
         it('should update admin profile successfully', async () => {
             const adminToken = createAuthToken({
                 id: 1,
                 is_admin: true,
-                email: 'superadmin@example.com',
-                username: 'superadmin'
+                email: 'superadmin@example.com'
             });
             
             const response = await request(app)
-                .put('/admin/profile')
+                .put('/admin')
                 .set('Authorization', `Bearer ${adminToken}`)
                 .send({
-                    username: 'updated_username',
                     email: 'updated@example.com'
                 });
 
@@ -133,129 +172,243 @@ describe('Admin Routes Integration Tests', () => {
             expect(response.body.success).toBe(true);
             expect(response.body.message).toBe('Profile updated successfully');
             expect(response.body.data).toBeDefined();
-            expect(response.body.data.username).toBe('updated_username');
             expect(response.body.data.email).toBe('updated@example.com');
 
             // Verify the database was actually updated
             const connection = await mockPool.getConnection();
             const [rows] = await connection.query(
-                'SELECT username, email FROM admins WHERE id = ?',
+                'SELECT email FROM admins WHERE id = ?',
                 [1]
             );
             await connection.release();
             
-            expect(rows[0].username).toBe('updated_username');
             expect(rows[0].email).toBe('updated@example.com');
         });
-    });
 
-    describe('GET /admin/authors', () => {
-        it('should fetch paginated authors successfully', async () => {
-            const adminToken = createAuthToken({
-                id: 1,
-                is_admin: true,
-                email: 'superadmin@example.com',
-                username: 'superadmin'
-            });
-            
+        it('should fail without authentication', async () => {
             const response = await request(app)
-                .get('/admin/authors?page=1&limit=5')
-                .set('Authorization', `Bearer ${adminToken}`);
+                .put('/admin')
+                .send({
+                    email: 'updated@example.com'
+                });
 
-            expect(response.status).toBe(200);
-            expect(response.body.success).toBe(true);
-            expect(response.body.message).toBe('Authors fetched successfully');
-            expect(response.body.data).toBeDefined();
+            expect(response.status).toBe(401);
         });
-    });
 
-    describe('GET /admin/authors/:authorId', () => {
-        it('should fetch author by ID successfully', async () => {
+        it('should fail with invalid email format', async () => {
             const adminToken = createAuthToken({
                 id: 1,
                 is_admin: true,
-                email: 'superadmin@example.com',
-                username: 'superadmin'
+                email: 'superadmin@example.com'
             });
             
             const response = await request(app)
-                .get('/admin/authors/1')
-                .set('Authorization', `Bearer ${adminToken}`);
-
-            expect(response.status).toBe(200);
-            expect(response.body.success).toBe(true);
-            expect(response.body.message).toBe('Author fetched successfully');
-            expect(response.body.data).toBeDefined();
-        });
-    });
-
-    describe('PUT /admin/authors/status', () => {
-        it('should update author status successfully', async () => {
-            const adminToken = createAuthToken({
-                id: 1,
-                is_admin: true,
-                email: 'superadmin@example.com',
-                username: 'superadmin'
-            });
-            
-            const response = await request(app)
-                .put('/admin/authors/status')
+                .put('/admin')
                 .set('Authorization', `Bearer ${adminToken}`)
                 .send({
-                    authorID: 1,
-                    is_active: false
+                    email: 'invalid-email'
+                });
+
+            expect(response.status).toBe(400);
+        });
+
+        it('should fail for non-admin users', async () => {
+            const userToken = createAuthToken({
+                id: 1,
+                is_admin: false,
+                email: 'user@example.com'
+            });
+            
+            const response = await request(app)
+                .put('/admin')
+                .set('Authorization', `Bearer ${userToken}`)
+                .send({
+                    email: 'updated@example.com'
+                });
+
+            expect(response.status).toBe(403);
+        });
+
+        it('should fail when email already exists', async () => {
+            const adminToken = createAuthToken({
+                id: 1,
+                is_admin: true,
+                email: 'superadmin@example.com'
+            });
+            
+            const response = await request(app)
+                .put('/admin')
+                .set('Authorization', `Bearer ${adminToken}`)
+                .send({
+                    email: 'editor1@example.com' // This email already exists
+                });
+
+            expect(response.status).toBe(409);
+        });
+    });
+
+    describe('POST /signup', () => {
+        it('should signup admin successfully', async () => {
+            const response = await request(app)
+                .post('/admin/signup')
+                .send({
+                    email: 'newadmin@example.com',
+                    password: 'newpassword123'
                 });
 
             expect(response.status).toBe(200);
             expect(response.body.success).toBe(true);
-            expect(response.body.message).toBe('Author status updated successfully');
+            expect(response.body.message).toBe('Admin signed up successfully');
             expect(response.body.data).toBeDefined();
+            expect(response.body.data.email).toBe('newadmin@example.com');
+            expect(response.body.data.token).toBeDefined();
+            expect(response.body.data.refresh_token).toBeDefined();
+
+            // Verify the database was actually updated
+            const connection = await mockPool.getConnection();
+            const [rows] = await connection.query(
+                'SELECT email, role FROM admins WHERE email = ?',
+                ['newadmin@example.com']
+            );
+            await connection.release();
+            
+            expect(rows.length).toBe(1);
+            expect(rows[0].email).toBe('newadmin@example.com');
+        });
+
+        it('should fail with invalid email format', async () => {
+            const response = await request(app)
+                .post('/admin/signup')
+                .send({
+                    email: 'invalid-email',
+                    password: 'password123'
+                });
+
+            expect(response.status).toBe(400);
+        });
+
+        it('should fail without password', async () => {
+            const response = await request(app)
+                .post('/admin/signup')
+                .send({
+                    email: 'test@example.com'
+                });
+
+            expect(response.status).toBe(400);
+        });
+
+        it('should fail when email already exists', async () => {
+            const response = await request(app)
+                .post('/admin/signup')
+                .send({
+                    email: 'superadmin@example.com', // This email already exists
+                    password: 'password123'
+                });
+
+            expect(response.status).toBe(409);
         });
     });
 
-    describe('PUT /admin/authors/:authorId', () => {
-        it('should update author profile successfully', async () => {
-            const adminToken = createAuthToken({
-                id: 1,
-                is_admin: true,
-                email: 'superadmin@example.com',
-                username: 'superadmin'
-            });
-            
+    describe('POST /login', () => {
+        it('should login admin successfully', async () => {
             const response = await request(app)
-                .put('/admin/authors/1')
-                .set('Authorization', `Bearer ${adminToken}`)
+                .post('/admin/login')
                 .send({
-                    name: 'Updated Author Name',
-                    email: 'updated@example.com',
-                    about: 'Updated about section',
-                    profession: 'Updated profession'
+                    email: 'superadmin@example.com',
+                    password: 'testpassword123'
                 });
 
             expect(response.status).toBe(200);
             expect(response.body.success).toBe(true);
-            expect(response.body.message).toBe('Author profile updated successfully');
+            expect(response.body.message).toBe('Admin logged in successfully');
             expect(response.body.data).toBeDefined();
+            expect(response.body.data.email).toBe('superadmin@example.com');
+            expect(response.body.data.role).toBe('super');
+            expect(response.body.data.token).toBeDefined();
+            expect(response.body.data.refresh_token).toBeDefined();
+        });
+
+        it('should fail with invalid credentials', async () => {
+            const response = await request(app)
+                .post('/admin/login')
+                .send({
+                    email: 'superadmin@example.com',
+                    password: 'wrongpassword'
+                });
+
+            expect(response.status).toBe(401);
+        });
+
+        it('should fail with non-existent email', async () => {
+            const response = await request(app)
+                .post('/admin/login')
+                .send({
+                    email: 'nonexistent@example.com',
+                    password: 'password123'
+                });
+
+            expect(response.status).toBe(404);
+        });
+
+        it('should fail with invalid email format', async () => {
+            const response = await request(app)
+                .post('/admin/login')
+                .send({
+                    email: 'invalid-email',
+                    password: 'password123'
+                });
+
+            expect(response.status).toBe(400);
+        });
+
+        it('should fail without password', async () => {
+            const response = await request(app)
+                .post('/admin/login')
+                .send({
+                    email: 'superadmin@example.com'
+                });
+
+            expect(response.status).toBe(400);
         });
     });
 
-    describe('DELETE /admin/authors/:authorID', () => {
-        it('should delete author successfully', async () => {
-            const adminToken = createAuthToken({
+    describe('POST /refresh-token', () => {
+        it('should refresh token successfully', async () => {
+            const refreshToken = createRefreshToken({
                 id: 1,
                 is_admin: true,
-                email: 'superadmin@example.com',
-                username: 'superadmin'
+                email: 'superadmin@example.com'
             });
-            
+
             const response = await request(app)
-                .delete('/admin/authors/1')
-                .set('Authorization', `Bearer ${adminToken}`);
+                .post('/admin/refresh-token')
+                .send({
+                    refresh_token: refreshToken
+                });
 
             expect(response.status).toBe(200);
             expect(response.body.success).toBe(true);
-            expect(response.body.message).toBe('Author deleted successfully');
+            expect(response.body.message).toBe('Token refreshed successfully');
             expect(response.body.data).toBeDefined();
+            expect(typeof response.body.data).toBe('string'); // New access token
+        });
+
+        it('should fail with invalid refresh token', async () => {
+            const response = await request(app)
+                .post('/admin/refresh-token')
+                .send({
+                    refresh_token: 'invalid-refresh-token'
+                });
+
+            expect(response.status).toBe(401);
+        });
+
+        it('should fail without refresh token', async () => {
+            const response = await request(app)
+                .post('/admin/refresh-token')
+                .send({});
+
+            expect(response.status).toBe(401);
         });
     });
 });

@@ -33,7 +33,7 @@ export interface IAuthorRepository {
   updateAuthorStatus(id: number, isActive: boolean): Promise<Result<Author, RequestError>>;
   deleteAuthor(id: number): Promise<Result<Author, RequestError>>;
   getAuthorArticlesCount(id: number): Promise<Result<number, RequestError>>;
-  updateAuthorPassword(email: string, hashedPassword: string): Promise<Result<void, RequestError>>;
+  updateAuthorPassword(id: number, hashedPassword: string): Promise<Result<Author, RequestError>>;
 }
 
 export class AuthorRepositoryImpl implements IAuthorRepository {
@@ -56,14 +56,15 @@ export class AuthorRepositoryImpl implements IAuthorRepository {
     about: string | null,
     profession: string | null,
     profile_photo_url: string | null
-  ): Promise<Result<any, RequestError>> {
+  ): Promise<Result<Author, RequestError>> {
     try {
       const [result] = await db.query(
         `INSERT INTO authors (name, email, password_hash, about, profession, profile_photo_url) 
          VALUES (?, ?, ?, ?, ?, ?)`,
         [name, email, hashedPassword, about, profession, profile_photo_url]
       );
-      return ok(result);
+      const authorId = (result as any).insertId;
+      return await this.getAuthorById(authorId);
     } catch (error) {
       logger.error('Error creating author', error);
       return err(ERRORS.DATABASE_ERROR);
@@ -236,13 +237,13 @@ export class AuthorRepositoryImpl implements IAuthorRepository {
     }
   }
   
-  async updateAuthorPassword(email: string, hashedPassword: string): Promise<Result<void, RequestError>> {
+  async updateAuthorPassword(id: number, hashedPassword: string): Promise<Result<Author, RequestError>> {
     try {
-      await db.execute('UPDATE authors SET password_hash = ? WHERE email = ?', [
+      await db.execute('UPDATE authors SET password_hash = ? WHERE id = ?', [
         hashedPassword,
-        email,
+        id,
       ]);
-      return ok(undefined);
+      return await this.getAuthorById(id);
     } catch (error) {
       logger.error('Error updating author password', error);
       return err(ERRORS.DATABASE_ERROR);

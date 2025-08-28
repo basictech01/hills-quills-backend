@@ -4,20 +4,20 @@ import cookieParser from "cookie-parser";
 import cors from "cors";
 import { PORT, CORS_ORIGIN } from "./config/env.ts";
 import { connectToDatabase } from "./database/db.ts";
-import loginRouter from "./routes/auth.route.ts";
 import articleRouter from "./routes/articles.route.ts";
-import publicRouter from "./routes/public.route.ts";
 import {
-  errorHandler,
   notFoundHandler,
 } from "./middleware/error.middleware.ts";
 import adminRouter from "./routes/admin.route.ts";
 import authorRouter from "./routes/author.route.ts";
 import uploadRouter from "./routes/upload.route.ts";
 import adsRouter from "./routes/ads.route.ts";
+import dotenv from "dotenv";
+import { configureCloudinary } from "./services/imageUpload.service.ts";
 
 async function start() {
   const app: Application = express();
+  configureCloudinary();
 
   // Rate limiting middleware
   app.use(limiter);
@@ -46,9 +46,7 @@ async function start() {
    })
   
    //login route
-    app.use('/api/auth', loginRouter);
     app.use('/api/articles', articleRouter);
-    app.use('/api/public', publicRouter);
     app.use('/api/admin', adminRouter);
     app.use('/api/author', authorRouter);
     app.use('/api/upload-image', uploadRouter);

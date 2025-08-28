@@ -53,6 +53,37 @@ async function resetArticleTable() {
     await connection.release();
 }
 
+async function findAuthorByEmail(email: string) {
+    const connection = await mockPool.getConnection();
+    const [rows] = await connection.query(
+        "SELECT * FROM authors WHERE email = ?",
+        [email]
+    );
+    await connection.release();
+    return rows[0];
+}
+
+async function findAuthorById(id: number) {
+    const connection = await mockPool.getConnection();
+    const [rows] = await connection.query(
+        "SELECT * FROM authors WHERE id = ?",
+        [id]
+    );
+    await connection.release();
+    return rows[0];
+}
+
+async function findAuthorExists(id: number) {
+    const connection = await mockPool.getConnection();
+    const [rows] = await connection.query(
+        "SELECT * FROM authors WHERE id = ?",
+        [id]
+    );
+    await connection.release();
+    return rows.length > 0;
+}
+
+
 beforeAll(async () => {
     // Setup a mock database connection
     container = await new GenericContainer("mysql:latest")
@@ -126,15 +157,21 @@ describe('AuthorRepository', () => {
         
         expect(result.isOk()).toBe(true);
         if (result.isOk()) {
-            expect(result.value).toBeDefined();
+            expect(result.value.id).toBeDefined();
+            expect(result.value.name).toBe('New Author');
+            expect(result.value.email).toBe('newauthor@example.com');
+            expect(result.value.about).toBe('New bio');
+            expect(result.value.profession).toBe('New profession');
+            expect(result.value.profile_photo_url).toBe('https://example.com/new.jpg');
         }
         
         // Verify author was created in database
-        const findResult = await AuthorRepository.findAuthorByEmail('newauthor@example.com');
-        expect(findResult.isOk()).toBe(true);
-        if (findResult.isOk()) {
-            expect(findResult.value).toHaveLength(1);
-        }
+        const findResult = await findAuthorByEmail('newauthor@example.com');
+        expect(findResult.email).toBe('newauthor@example.com');
+        expect(findResult.password_hash).toBe('$2b$10$testhashedpassword');
+        expect(findResult.about).toBe('New bio');
+        expect(findResult.profession).toBe('New profession');
+        expect(findResult.profile_photo_url).toBe('https://example.com/new.jpg');
     });
 
     it('getAuthorById should return a Result with author with matching id', async () => {
@@ -292,11 +329,8 @@ describe('AuthorRepository', () => {
         }
         
         // Verify status was updated in database
-        const authorResult = await AuthorRepository.getAuthorById(3);
-        expect(authorResult.isOk()).toBe(true);
-        if (authorResult.isOk()) {
-            expect(authorResult.value.is_active).toBeTruthy();
-        }
+        const authorResult = await findAuthorById(3);
+        expect(authorResult.is_active).toBeTruthy();
     });
 
     it('updateAuthorStatus should deactivate an active author and return the updated author', async () => {
@@ -323,11 +357,8 @@ describe('AuthorRepository', () => {
         }
         
         // Verify author was deleted from database
-        const authorResult = await AuthorRepository.getAuthorById(5);
-        expect(authorResult.isErr()).toBe(true);
-        if (authorResult.isErr()) {
-            expect(authorResult.error).toBe(ERRORS.AUTHOR_NOT_FOUND);
-        }
+        const authorExists = await findAuthorExists(5);
+        expect(authorExists).toBe(false);
     });
 
     it('deleteAuthor with non-existent id should return AUTHOR_NOT_FOUND error', async () => {
@@ -350,10 +381,7 @@ describe('AuthorRepository', () => {
         if (result.isOk()) {
             expect(result.value).toBe(2);
         }
-        
-        // Clean up articles table
-        const cleanupConnection = await mockPool.getConnection();
-        await cleanupConnection.release();
+
     });
 
     it('getAuthorArticlesCount for author with no articles should return 0', async () => {
@@ -369,7 +397,7 @@ describe('AuthorRepository', () => {
     it('updateAuthorPassword should update password hash and return success', async () => {
         await resetAuthorTable();
         const newPasswordHash = '$2b$10$newhashedpasswordvalue';
-        const result = await AuthorRepository.updateAuthorPassword('john@example.com', newPasswordHash);
+        const result = await AuthorRepository.updateAuthorPassword(1, newPasswordHash);
         
         expect(result.isOk()).toBe(true);
         
@@ -384,12 +412,14 @@ describe('AuthorRepository', () => {
         expect(rows[0].password_hash).toBe(newPasswordHash);
     });
 
-    it('updateAuthorPassword with non-existent email should still return success (MySQL behavior)', async () => {
+    it('updateAuthorPassword with non-existent id should return a Result.err with DATABASE_ERROR error', async () => {
         await resetAuthorTable();
-        const newPasswordHash = '$2b$10$newhashedpasswordvalue';
-        const result = await AuthorRepository.updateAuthorPassword('nonexistent@example.com', newPasswordHash);
+        const result = await AuthorRepository.updateAuthorPassword(999, '$2b$10$newhashedpasswordvalue');
         
-        expect(result.isOk()).toBe(true);
+        expect(result.isErr()).toBe(true);
+        if (result.isErr()) {
+            expect(result.error).toBe(ERRORS.AUTHOR_NOT_FOUND);
+        }
     });
 });
 

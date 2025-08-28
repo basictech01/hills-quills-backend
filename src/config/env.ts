@@ -1,15 +1,6 @@
-import { config } from "dotenv";
-import path from "path";
-import { fileURLToPath } from 'url';
+import dotenv from "dotenv";
 
-
-// Look for the .env file in the project root
-const envPath = path.join(__dirname, '..', '..', `.env.${process.env.NODE_ENV || 'development'}.local`);
-const result = config({ path: envPath });
-
-if (result.error) {
-  console.warn(`Warning: Environment file not found or couldn't be loaded`);
-}
+dotenv.config();
 
 // Required string values
 export const PORT = process.env.PORT;
@@ -37,4 +28,4 @@ export const SMTP_PASS = process.env.SMTP_PASS;
 export const FROM_EMAIL = process.env.FROM_EMAIL;
 
 //IMAGE STORAGE
-export const CLOUDINARY_URL=process.env.CLOUDINARY_URL;
+export const CLOUDINARY_URL : string = process.env.CLOUDINARY_URL || '';

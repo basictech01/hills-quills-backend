@@ -91,7 +91,6 @@ export const ERRORS = {
     ADMIN_USERNAME_EXISTS: new RequestError("Admin username already exists", 40002, 409),
     ADMIN_NOT_FOUND: new RequestError("Admin not found", 40003, 404),
     INVALID_ADMIN_CREDENTIALS: new RequestError("Invalid email or password", 40004, 401),
-    ADMIN_REQUIRED_FIELDS: new RequestError("Username, email, and password are required", 40005, 400),
     ADMIN_CREATION_FAILED: new RequestError("Failed to create admin account", 40006, 500),
     ADMIN_ACCOUNT_DISABLED: new RequestError("Admin account is disabled", 40007, 403),
     
@@ -112,6 +111,8 @@ export const ERRORS = {
     INVALID_ARTICLE_CATEGORY: new RequestError("Invalid article category", 50014, 400),
     INVALID_ARTICLE_REGION: new RequestError("Invalid article region", 50015, 400),
     ARTICLE_SEARCH_FAILED: new RequestError("Article search failed", 50016, 500),
+    INVALID_CATEGORY: new RequestError("Invalid article category", 50017, 400),
+    INVALID_REGION: new RequestError("Invalid article region", 50018, 400),
     
     // Web Story Service Errors (6xxxx)
     WEB_STORY_NOT_FOUND: new RequestError("Web story not found", 60001, 404),
@@ -141,6 +142,7 @@ export const ERRORS = {
     INVALID_AD_DATA: new RequestError("Invalid advertisement data", 80005, 400),
     AD_PERMISSION_DENIED: new RequestError("Permission denied for this advertisement", 80006, 403),
     INVALID_AD_TYPE: new RequestError("Invalid advertisement type", 80007, 400),
+    AD_ALREADY_DELETED: new RequestError("Advertisement already deleted", 80008, 409),
 };
 
 // Helper function to check if error is a RequestError

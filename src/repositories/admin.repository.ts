@@ -10,33 +10,20 @@ const logger = createLogger('@admin.repository');
 
 
 export interface IAdminRepository {
-    findAdminByUsername(username: string): Promise<Result<Admin[], RequestError>>;
     findAdminByEmail(email: string): Promise<Result<Admin[], RequestError>>;
-    createAdmin(username: string, email: string, hashedPassword: string): Promise<Result<Admin, RequestError>>;
+    createAdmin(email: string, hashedPassword: string): Promise<Result<Admin, RequestError>>;
     getAdminById(id: number): Promise<Result<Admin, RequestError>>;
-    updateAdmin(username: string | undefined, email: string | undefined, userID: number): Promise<Result<Admin, RequestError>>;
+    updateAdmin(email: string, userID: number): Promise<Result<Admin, RequestError>>; 
     updateAdminPassword(adminID: number, hashedPassword: string): Promise<Result<Admin, RequestError>>;
 }
 
 class AdminRepositoryImpl implements IAdminRepository {
     // Admin repository methods
-    async findAdminByUsername(username: string): Promise<Result<Admin[], RequestError>> {
-        try {
-            const [rows] = await db.query<Admin[]>(
-                "SELECT id FROM admins WHERE username = ?",
-                [username]
-            );
-            return ok(rows);
-        } catch (error) {
-            logger.error('Error finding admin by username', error);
-            return err(ERRORS.DATABASE_ERROR);
-        }
-    }
 
     async findAdminByEmail(email: string): Promise<Result<Admin[], RequestError>> {
         try {
             const [rows] = await db.query<Admin[]>(
-                "SELECT id, username, email, password_hash, role, created_at FROM admins WHERE email = ?",
+                "SELECT id, email, password_hash, role, created_at FROM admins WHERE email = ?",
                 [email]
             );
             return ok(rows);
@@ -47,15 +34,14 @@ class AdminRepositoryImpl implements IAdminRepository {
     }
 
     async createAdmin(
-        username: string,
         email: string,
         hashedPassword: string
     ): Promise<Result<Admin, RequestError>> {
         try {
             const [result] = await db.query<ResultSetHeader>(
-                `INSERT INTO admins (username, email, password_hash) 
-                VALUES (?, ?, ?)`,
-                [username, email, hashedPassword]
+                `INSERT INTO admins ( email, password_hash) 
+                VALUES ( ?, ?)`,
+                [ email, hashedPassword]
             );
             return await this.getAdminById(result.insertId);
         } catch (error) {
@@ -67,7 +53,7 @@ class AdminRepositoryImpl implements IAdminRepository {
     async getAdminById(id: number): Promise<Result<Admin, RequestError>> {
         try {
             const [rows] = await db.query<Admin[]>(
-                "SELECT id, username, email, created_at FROM admins WHERE id = ?",
+                "SELECT id, email, created_at FROM admins WHERE id = ?",
                 [id]
             );
             if (rows.length === 0) {
@@ -81,25 +67,12 @@ class AdminRepositoryImpl implements IAdminRepository {
     }
 
     
-    async updateAdmin(username: string | undefined, email: string | undefined, adminID: number): Promise<Result<Admin, RequestError>> {
+    async updateAdmin( email: string , adminID: number): Promise<Result<Admin, RequestError>> {
         try {
-            const updates: string[] = [];
-            const values: any[] = [];
-            if (username !== undefined) {
-                updates.push("username = ?");
-                values.push(username);
-            }
-            if (email !== undefined) {
-                updates.push("email = ?");
-                values.push(email);
-            }
-        
-            const setClause = updates.join(", ");
-            values.push(adminID);
             
             await db.query(
-                `UPDATE admins SET ${setClause} WHERE id = ?`,
-                values
+                `UPDATE admins SET email = ? WHERE id = ?`,
+                [email, adminID]
             );
 
             return await this.getAdminById(adminID);

@@ -31,12 +31,12 @@ async function resetAdminTable() {
     const connection = await mockPool.getConnection();
     await connection.query(`DELETE FROM ${ADMIN_TABLE}`);
     await connection.query(`
-        INSERT INTO admins (id, username, email, password_hash, role, created_at) VALUES
-        (1, 'superadmin', 'superadmin@example.com', '$2b$10$abcdefghijklmnopqrstuv', 'super', '2025-08-12 10:00:00'),
-        (2, 'editor1', 'editor1@example.com', '$2b$10$zyxwvutsrqponmlkjihgf', 'editor', '2025-08-12 11:00:00'),
-        (3, 'editor2', 'editor2@example.com', '$2b$10$1234567890abcdef12345', 'editor', '2025-08-12 12:00:00'),
-        (4, 'editor3', 'editor3@example.com', '$2b$10$fedcba9876543210fedcb', 'editor', '2025-08-12 13:00:00'),
-        (5, 'adminhelper', 'adminhelper@example.com', '$2b$10$mnopqrstuabcdefhijkl', 'editor', '2025-08-12 14:00:00');`)
+        INSERT INTO admins (id, email, password_hash, role, created_at) VALUES
+        (1, 'superadmin@example.com', '$2b$10$abcdefghijklmnopqrstuv', 'super', '2025-08-12 10:00:00'),
+        (2, 'editor1@example.com', '$2b$10$zyxwvutsrqponmlkjihgf', 'editor', '2025-08-12 11:00:00'),
+        (3, 'editor2@example.com', '$2b$10$1234567890abcdef12345', 'editor', '2025-08-12 12:00:00'),
+        (4, 'editor3@example.com', '$2b$10$fedcba9876543210fedcb', 'editor', '2025-08-12 13:00:00'),
+        (5, 'adminhelper@example.com', '$2b$10$mnopqrstuabcdefhijkl', 'editor', '2025-08-12 14:00:00');`)
     await connection.release();
 }
 
@@ -100,33 +100,9 @@ describe('AdminRepository', () => {
         }
     });
     
-    it('findAdminByUsername called with editor1; should return a Result with an array containing 1 admin user', async () => {
-        await resetAdminTable();
-        const result = await AdminRepository.findAdminByUsername('editor1');
-        
-        expect(result.isOk()).toBe(true);
-        if (result.isOk()) {
-            const admins = result.value;
-            expect(admins).toHaveLength(1);
-            expect(admins[0].id).toBe(2);
-        }
-    });
-    
-    it('findAdminByUsername called with non-existing username; should return a Result with an empty array', async () => {
-        await resetAdminTable();
-        const result = await AdminRepository.findAdminByUsername('nonexistentuser');
-        
-        expect(result.isOk()).toBe(true);
-        if (result.isOk()) {
-            const admins = result.value;
-            expect(admins).toHaveLength(0);
-        }
-    });
-    
     it('createAdmin should create a new admin and return a Result with admin object', async () => {
         await resetAdminTable();
         const result = await AdminRepository.createAdmin(
-            'newadmin', 
             'newadmin@example.com', 
             '$2b$10$testhashedpassword'
         );
@@ -135,7 +111,6 @@ describe('AdminRepository', () => {
         if (result.isOk()) {
             const admin = result.value;
             expect(admin).toBeDefined();
-            expect(admin.username).toBe('newadmin');
             expect(admin.email).toBe('newadmin@example.com');
         }
         
@@ -155,7 +130,6 @@ describe('AdminRepository', () => {
         if (result.isOk()) {
             const admin = result.value;
             expect(admin.id).toBe(2);
-            expect(admin.username).toBe('editor1');
             expect(admin.email).toBe('editor1@example.com');
         }
     });
@@ -170,14 +144,13 @@ describe('AdminRepository', () => {
         }
     });
     
-    it('updateAdmin should update admin username and email and return a Result with the updated admin', async () => {
+    it('updateAdmin should update admin email and return a Result with the updated admin', async () => {
         await resetAdminTable();
-        const result = await AdminRepository.updateAdmin('updated_username', 'updated@example.com', 2);
+        const result = await AdminRepository.updateAdmin('updated@example.com', 2);
         
         expect(result.isOk()).toBe(true);
         if (result.isOk()) {
             const updatedAdmin = result.value;
-            expect(updatedAdmin.username).toBe('updated_username');
             expect(updatedAdmin.email).toBe('updated@example.com');
         }
         
@@ -186,31 +159,17 @@ describe('AdminRepository', () => {
         expect(adminResult.isOk()).toBe(true);
         if (adminResult.isOk()) {
             const admin = adminResult.value;
-            expect(admin.username).toBe('updated_username');
             expect(admin.email).toBe('updated@example.com');
-        }
-    });
-    
-    it('updateAdmin with only username should update just the username and return a Result', async () => {
-        await resetAdminTable();
-        const result = await AdminRepository.updateAdmin('only_username_updated', undefined, 3);
-        
-        expect(result.isOk()).toBe(true);
-        if (result.isOk()) {
-            const updatedAdmin = result.value;
-            expect(updatedAdmin.username).toBe('only_username_updated');
-            expect(updatedAdmin.email).toBe('editor2@example.com'); // Original email unchanged
         }
     });
     
     it('updateAdmin with only email should update just the email and return a Result', async () => {
         await resetAdminTable();
-        const result = await AdminRepository.updateAdmin(undefined, 'only_email_updated@example.com', 4);
+        const result = await AdminRepository.updateAdmin('only_email_updated@example.com', 4);
         
         expect(result.isOk()).toBe(true);
         if (result.isOk()) {
             const updatedAdmin = result.value;
-            expect(updatedAdmin.username).toBe('editor3'); // Original username unchanged
             expect(updatedAdmin.email).toBe('only_email_updated@example.com');
         }
     });

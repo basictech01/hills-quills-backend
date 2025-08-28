@@ -4,11 +4,11 @@ VALUES
   ('John Smith', 'Writes about Himalayan tourism and weather', 'Columnist', '/avatars/john.png', 'john@example.com', '$2a$10$ABC123fakeHashHereJohn', TRUE);
 
 
-INSERT INTO admins (username, email, password_hash, role)
+INSERT INTO admins (email, password_hash, role)
 VALUES
-  ('admin1', 'admin1@example.com', '$2a$10$ABC123fakeAdminHash1', 'super'),
-  ('admin', 'admin@example.com', '$2b$12$Iu4ALo5cBoT1KlbF2r3LYOxa1XMEduRzKsIlR0LgvgsWeHdyQzEqa', 'super');
-  ('editor1', 'editor1@example.com', '$2a$10$ABC123fakeAdminHash2', 'editor');
+  ( 'admin1@example.com', '$2a$10$ABC123fakeAdminHash1', 'super'),
+  ( 'admin@example.com', '$2b$12$Iu4ALo5cBoT1KlbF2r3LYOxa1XMEduRzKsIlR0LgvgsWeHdyQzEqa', 'super');
+  ( 'editor1@example.com', '$2a$10$ABC123fakeAdminHash2', 'editor');
 
 
 

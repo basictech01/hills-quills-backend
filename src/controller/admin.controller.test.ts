@@ -1,130 +1,143 @@
 import { ERRORS, RequestError } from "../utils/error.ts";
-import { Admin } from "@models/admin.model.ts";
-import { Author } from "@models/author.model.ts";
-import { Paginated } from "types/pagination.ts";
+import { Admin, AdminView } from "@models/admin.model.ts";
 import { err, ok, Result } from "neverthrow";
 import {
+  getProfile,
   updateAdminProfile,
-  updateAuthorProfile,
-  getPaginatedAllAuthors,
-  getAuthorById,
-  updateAuthorStatus,
-  deleteAuthor
+  signupAdmin,
+  loginAdmin,
+  refreshToken
 } from "./admin.controller.ts";
 
 import { IAdminRepository } from "@repositories/admin.repository.ts";
-import { IAuthorRepository } from "@repositories/author.repository.ts";
+import { TokenData } from "@utils/jwt.ts";
+
+
+// Mock bcryptjs
+jest.mock("bcryptjs", () => ({
+  hash: jest.fn().mockResolvedValue("hashed"),
+  compare: jest.fn().mockReturnValue(true),
+}));
+
+import bcrypt from "bcryptjs";
+
+// Mock JWT utility functions
+jest.mock("@utils/jwt.ts", () => ({
+  createAuthToken: jest.fn(),
+  createRefreshToken: jest.fn(),
+  decodeRefreshToken: jest.fn(),
+}));
 
 // Mock the repository modules with factory functions
 jest.mock("../repositories/admin.repository.ts", () => ({
   AdminRepository: {
-    findAdminByUsername: jest.fn(),
     findAdminByEmail: jest.fn(),
+    findAdminByUsername: jest.fn(),
     createAdmin: jest.fn(),
     getAdminById: jest.fn(),
     updateAdmin: jest.fn(),
-    updateAdminPassword: jest.fn(),
   },
 }));
 
-jest.mock("../repositories/author.repository.ts", () => ({
-  AuthorRepository: {
-    findAuthorByEmail: jest.fn(),
-    getAuthorById: jest.fn(),
-    updateAuthor: jest.fn(),
-    getAllAuthors: jest.fn(),
-    searchAuthors: jest.fn(),
-    getAuthorsCount: jest.fn(),
-    getAuthorsSearchCount: jest.fn(),
-    updateAuthorStatus: jest.fn(),
-    deleteAuthor: jest.fn(),
-    getAuthorArticlesCount: jest.fn(),
-  },
-}));
-
-// Import the mocked repositories after mocking
+// Import the mocked modules after mocking
 import { AdminRepository } from "../repositories/admin.repository.ts";
-import { AuthorRepository } from "../repositories/author.repository.ts";
+import { createAuthToken, createRefreshToken, decodeRefreshToken } from "@utils/jwt.ts";
 
 // Create typed mocks from the imported repositories
 const mockAdminRepository = AdminRepository as unknown as jest.Mocked<IAdminRepository>;
-const mockAuthorRepository = AuthorRepository as unknown as jest.Mocked<IAuthorRepository>;
+const mockBcrypt = bcrypt as jest.Mocked<typeof bcrypt>;
+const mockCreateAuthToken = createAuthToken as jest.MockedFunction<typeof createAuthToken>;
+const mockCreateRefreshToken = createRefreshToken as jest.MockedFunction<typeof createRefreshToken>;
+const mockDecodeRefreshToken = decodeRefreshToken as jest.MockedFunction<typeof decodeRefreshToken>;
 
 // Test data
 const mockAdmin: Admin = {
   id: 1,
-  username: "testadmin",
   email: "test@admin.com",
+  username: "testadmin",
   password_hash: "$2b$10$abcdefghijklmnopqrstuv",
   role: "editor" as const,
   created_at: new Date("2025-01-01T00:00:00.000Z"),
 } as Admin;
 
-const mockAuthor: Author = {
+const mockAdminView: AdminView = {
   id: 1,
-  name: "Test Author",
-  email: "test@author.com",
-  about: "Test bio",
-  profession: "Writer",
-  profile_photo_url: "https://example.com/photo.jpg",
-  password_hash: "$2b$10$abcdefghijklmnopqrstuv",
-  is_active: true,
-  created_at: new Date("2025-01-01T00:00:00.000Z"),
-} as Author;
+  email: "test@admin.com",
+  role: "editor" as const,
+};
 
-const mockAuthors: Author[] = [
-  mockAuthor,
-  {
-    ...mockAuthor,
-    id: 2,
-    name: "Test Author 2",
-    email: "test2@author.com",
-  } as Author,
-];
+const mockTokenData: TokenData = {
+  id: 1,
+  is_admin: true,
+  email: "test@admin.com",
+  username: "testadmin",
+};
+
+const mockToken = "mock.jwt.token";
+const mockRefreshToken = "mock.refresh.token";
 
 describe("Admin Controller", () => {
   beforeEach(() => {
     jest.clearAllMocks();
   });
 
-  describe("updateAdminProfile", () => {
-    it("should successfully update admin profile with username and email and return the updated admin", async () => {
+  describe("getProfile", () => {
+    it("should successfully return admin profile", async () => {
       // Arrange
-      const userID = 1;
-      const username = "newusername";
-      const email = "newemail@admin.com";
-      const updatedAdmin = { ...mockAdmin, username, email };
-
-      mockAdminRepository.findAdminByUsername.mockResolvedValue(ok([]));
-      mockAdminRepository.findAdminByEmail.mockResolvedValue(ok([]));
-      mockAdminRepository.updateAdmin.mockResolvedValue(ok(updatedAdmin));
+      const adminId = 1;
+      mockAdminRepository.getAdminById.mockResolvedValue(ok(mockAdmin));
 
       // Act
-      const result = await updateAdminProfile(userID, email, username);
+      const result = await getProfile(adminId);
 
       // Assert
       expect(result.isOk()).toBe(true);
       if (result.isOk()) {
-        expect(result.value.username).toBe(username);
-        expect(result.value.email).toBe(email);
-        expect(result.value.id).toBe(userID);
+        expect(result.value).toEqual({
+          id: mockAdmin.id,
+          username: mockAdmin.username,
+          email: mockAdmin.email,
+          role: mockAdmin.role,
+        });
       }
+      expect(mockAdminRepository.getAdminById).toHaveBeenCalledWith(adminId);
     });
 
-    it("should return error when username already exists", async () => {
+    it("should return error when admin not found", async () => {
       // Arrange
-      const userID = 1;
-      const username = "existingusername";
-
-      mockAdminRepository.findAdminByUsername.mockResolvedValue(ok([mockAdmin]));
+      const adminId = 999;
+      mockAdminRepository.getAdminById.mockResolvedValue(err(ERRORS.ADMIN_NOT_FOUND));
 
       // Act
-      const result = await updateAdminProfile(userID, undefined, username);
+      const result = await getProfile(adminId);
 
       // Assert
       expect(result.isErr()).toBe(true);
       if (result.isErr()) {
-        expect(result.error).toBe(ERRORS.ADMIN_USERNAME_EXISTS);
+        expect(result.error).toBe(ERRORS.ADMIN_NOT_FOUND);
+      }
+    });
+  });
+
+  describe("updateAdminProfile", () => {
+
+    it("should successfully update admin email", async () => {
+      // Arrange
+      const userID = 1;
+      const email = "newemail@admin.com";
+      const updatedAdmin = { ...mockAdmin, email };
+
+      mockAdminRepository.findAdminByEmail.mockResolvedValue(ok([]));
+      mockAdminRepository.updateAdmin.mockResolvedValue(ok(updatedAdmin));
+
+      // Act
+      const result = await updateAdminProfile(userID, email);
+
+      // Assert
+      expect(result.isOk()).toBe(true);
+      if (result.isOk()) {
+        expect(result.value.email).toBe(email);
+        expect(result.value.id).toBe(userID);
       }
     });
 
@@ -145,15 +158,17 @@ describe("Admin Controller", () => {
       }
     });
 
-    it("should handle database error when checking username", async () => {
+
+    it("should handle database error during update", async () => {
       // Arrange
       const userID = 1;
-      const username = "testusername";
+      const email = "test@admin.com";
 
-      mockAdminRepository.findAdminByUsername.mockResolvedValue(err(ERRORS.DATABASE_ERROR));
+      mockAdminRepository.findAdminByEmail.mockResolvedValue(ok([]));
+      mockAdminRepository.updateAdmin.mockResolvedValue(err(ERRORS.DATABASE_ERROR));
 
       // Act
-      const result = await updateAdminProfile(userID, undefined, username);
+      const result = await updateAdminProfile(userID, email);
 
       // Assert
       expect(result.isErr()).toBe(true);
@@ -161,185 +176,65 @@ describe("Admin Controller", () => {
         expect(result.error).toBe(ERRORS.DATABASE_ERROR);
       }
     });
-
-    it("should successfully update when no username or email provided", async () => {
-      // Arrange
-      const userID = 1;
-
-      mockAdminRepository.updateAdmin.mockResolvedValue(ok(mockAdmin));
-
-      // Act
-      const result = await updateAdminProfile(userID);
-
-      // Assert
-      expect(result.isOk()).toBe(true);
-      if (result.isOk()) {
-        expect(result.value).toEqual(mockAdmin);
-      }
-    });
   });
 
-  describe("updateAuthorProfile", () => {
-    it("should successfully update author profile and return the updated author", async () => {
+  describe("signupAdmin", () => {
+    it("should successfully create new admin and return login response", async () => {
       // Arrange
-      const authorId = 1;
-      const name = "Updated Author";
-      const email = "updated@author.com";
-      const about = "Updated bio";
-      const profession = "Updated profession";
-      const profile_photo_url = "https://example.com/updated.jpg";
-      const updatedAuthor = { ...mockAuthor, name, email, about, profession, profile_photo_url };
+      const email = "newadmin@test.com";
+      const password = "password123";
+      const hashedPassword = "$2b$12$hashedpassword";
+      const newAdmin = { ...mockAdmin, email };
 
-      mockAuthorRepository.getAuthorById.mockResolvedValue(ok(mockAuthor));
-      mockAuthorRepository.findAuthorByEmail.mockResolvedValue(ok([]));
-      mockAuthorRepository.updateAuthor.mockResolvedValue(ok(updatedAuthor));
+      mockAdminRepository.findAdminByEmail.mockResolvedValue(ok([]));
+      (mockBcrypt.hash as jest.Mock).mockResolvedValue(hashedPassword);
+      mockAdminRepository.createAdmin.mockResolvedValue(ok(newAdmin));
+      mockCreateAuthToken.mockReturnValue(mockToken);
+      mockCreateRefreshToken.mockReturnValue(mockRefreshToken);
 
       // Act
-      const result = await updateAuthorProfile(authorId, name, email, about, profession, profile_photo_url);
+      const result = await signupAdmin(email, password);
 
       // Assert
       expect(result.isOk()).toBe(true);
       if (result.isOk()) {
-        expect(result.value.name).toBe(name);
         expect(result.value.email).toBe(email);
-        expect(result.value.about).toBe(about);
-        expect(result.value.profession).toBe(profession);
-        expect(result.value.profile_photo_url).toBe(profile_photo_url);
+        expect(result.value.token).toBe(mockToken);
+        expect(result.value.refresh_token).toBe(mockRefreshToken);
+        expect(result.value.id).toBe(newAdmin.id);
+        expect(result.value.role).toBe(newAdmin.role);
       }
     });
 
-    it("should return error when author not found", async () => {
+    it("should return error when email already exists", async () => {
       // Arrange
-      const authorId = 999;
+      const email = "existing@admin.com";
+      const password = "password123";
 
-      mockAuthorRepository.getAuthorById.mockResolvedValue(err(ERRORS.AUTHOR_NOT_FOUND));
+      mockAdminRepository.findAdminByEmail.mockResolvedValue(ok([mockAdmin]));
 
       // Act
-      const result = await updateAuthorProfile(authorId);
+      const result = await signupAdmin(email, password);
 
       // Assert
       expect(result.isErr()).toBe(true);
       if (result.isErr()) {
-        expect(result.error).toBe(ERRORS.AUTHOR_NOT_FOUND);
+        expect(result.error).toBe(ERRORS.ADMIN_EMAIL_EXISTS);
       }
     });
 
-    it("should return error when author email already exists", async () => {
+    it("should handle database error during admin creation", async () => {
       // Arrange
-      const authorId = 1;
-      const email = "existing@author.com";
+      const email = "newadmin@test.com";
+      const password = "password123";
+      const hashedPassword = "$2b$12$hashedpassword";
 
-      mockAuthorRepository.getAuthorById.mockResolvedValue(ok(mockAuthor));
-      mockAuthorRepository.findAuthorByEmail.mockResolvedValue(ok([mockAuthor]));
+      mockAdminRepository.findAdminByEmail.mockResolvedValue(ok([]));
+      (mockBcrypt.hash as jest.Mock).mockResolvedValue(hashedPassword);
+      mockAdminRepository.createAdmin.mockResolvedValue(err(ERRORS.DATABASE_ERROR));
 
       // Act
-      const result = await updateAuthorProfile(authorId, undefined, email);
-
-      // Assert
-      expect(result.isErr()).toBe(true);
-      if (result.isErr()) {
-        expect(result.error).toBe(ERRORS.AUTHOR_EMAIL_EXISTS);
-      }
-    });
-
-    it("should skip email validation when email is undefined", async () => {
-      // Arrange
-      const authorId = 1;
-      const name = "Updated Author";
-      const updatedAuthor = { ...mockAuthor, name };
-
-      mockAuthorRepository.getAuthorById.mockResolvedValue(ok(mockAuthor));
-      mockAuthorRepository.updateAuthor.mockResolvedValue(ok(updatedAuthor));
-
-      // Act
-      const result = await updateAuthorProfile(authorId, name);
-
-      // Assert
-      expect(result.isOk()).toBe(true);
-      if (result.isOk()) {
-        expect(result.value.name).toBe(name);
-        expect(result.value.email).toBe(mockAuthor.email); // Original email unchanged
-      }
-    });
-  });
-
-  describe("getPaginatedAllAuthors", () => {
-    it("should return paginated authors without search", async () => {
-      // Arrange
-      const page = 1;
-      const limit = 10;
-      const totalCount = 20;
-
-      mockAuthorRepository.getAllAuthors.mockResolvedValue(ok(mockAuthors));
-      mockAuthorRepository.getAuthorsCount.mockResolvedValue(ok(totalCount));
-
-      // Act
-      const result = await getPaginatedAllAuthors(page, limit);
-
-      // Assert
-      expect(result.isOk()).toBe(true);
-      if (result.isOk()) {
-        const paginatedResult = result.value;
-        expect(paginatedResult.data).toEqual(mockAuthors);
-        expect(paginatedResult.pagination.current_page).toBe(page);
-        expect(paginatedResult.pagination.total_pages).toBe(2);
-        expect(paginatedResult.pagination.total_count).toBe(totalCount);
-        expect(paginatedResult.pagination.per_page).toBe(limit);
-      }
-    });
-
-    it("should return paginated authors with search", async () => {
-      // Arrange
-      const page = 2;
-      const limit = 5;
-      const search = "test";
-      const totalCount = 15;
-
-      mockAuthorRepository.searchAuthors.mockResolvedValue(ok(mockAuthors));
-      mockAuthorRepository.getAuthorsSearchCount.mockResolvedValue(ok(totalCount));
-
-      // Act
-      const result = await getPaginatedAllAuthors(page, limit, search);
-
-      // Assert
-      expect(result.isOk()).toBe(true);
-      if (result.isOk()) {
-        const paginatedResult = result.value;
-        expect(paginatedResult.data).toEqual(mockAuthors);
-        expect(paginatedResult.pagination.current_page).toBe(page);
-        expect(paginatedResult.pagination.total_pages).toBe(3);
-        expect(paginatedResult.pagination.total_count).toBe(totalCount);
-        expect(paginatedResult.pagination.per_page).toBe(limit);
-      }
-    });
-
-    it("should handle error when getting all authors", async () => {
-      // Arrange
-      const page = 1;
-      const limit = 10;
-
-      mockAuthorRepository.getAllAuthors.mockResolvedValue(err(ERRORS.DATABASE_ERROR));
-
-      // Act
-      const result = await getPaginatedAllAuthors(page, limit);
-
-      // Assert
-      expect(result.isErr()).toBe(true);
-      if (result.isErr()) {
-        expect(result.error).toBe(ERRORS.DATABASE_ERROR);
-      }
-    });
-
-    it("should handle error when getting authors count", async () => {
-      // Arrange
-      const page = 1;
-      const limit = 10;
-
-      mockAuthorRepository.getAllAuthors.mockResolvedValue(ok(mockAuthors));
-      mockAuthorRepository.getAuthorsCount.mockResolvedValue(err(ERRORS.DATABASE_ERROR));
-
-      // Act
-      const result = await getPaginatedAllAuthors(page, limit);
+      const result = await signupAdmin(email, password);
 
       // Assert
       expect(result.isErr()).toBe(true);
@@ -349,50 +244,76 @@ describe("Admin Controller", () => {
     });
   });
 
-  describe("getAuthorById", () => {
-    it("should successfully return author by ID", async () => {
+  describe("loginAdmin", () => {
+    it("should successfully login admin and return login response", async () => {
       // Arrange
-      const authorId = 1;
+      const email = "test@admin.com";
+      const password = "password123";
 
-      mockAuthorRepository.getAuthorById.mockResolvedValue(ok(mockAuthor));
+      mockAdminRepository.findAdminByEmail.mockResolvedValue(ok([mockAdmin]));
+      (mockBcrypt.compare as jest.Mock).mockResolvedValue(true);
+      mockCreateAuthToken.mockReturnValue(mockToken);
+      mockCreateRefreshToken.mockReturnValue(mockRefreshToken);
 
       // Act
-      const result = await getAuthorById(authorId);
+      const result = await loginAdmin(email, password);
 
       // Assert
       expect(result.isOk()).toBe(true);
       if (result.isOk()) {
-        expect(result.value).toEqual(mockAuthor);
-        expect(result.value.id).toBe(authorId);
-        expect(result.value.name).toBe(mockAuthor.name);
-        expect(result.value.email).toBe(mockAuthor.email);
+        expect(result.value.email).toBe(email);
+        expect(result.value.token).toBe(mockToken);
+        expect(result.value.refresh_token).toBe(mockRefreshToken);
+        expect(result.value.id).toBe(mockAdmin.id);
+        expect(result.value.role).toBe(mockAdmin.role);
       }
     });
 
-    it("should return error when author not found", async () => {
+    it("should return error when admin not found", async () => {
       // Arrange
-      const authorId = 999;
+      const email = "notfound@admin.com";
+      const password = "password123";
 
-      mockAuthorRepository.getAuthorById.mockResolvedValue(err(ERRORS.AUTHOR_NOT_FOUND));
+      mockAdminRepository.findAdminByEmail.mockResolvedValue(ok([]));
 
       // Act
-      const result = await getAuthorById(authorId);
+      const result = await loginAdmin(email, password);
 
       // Assert
       expect(result.isErr()).toBe(true);
       if (result.isErr()) {
-        expect(result.error).toBe(ERRORS.AUTHOR_NOT_FOUND);
+        expect(result.error).toBe(ERRORS.ADMIN_NOT_FOUND);
+      }
+      expect(mockBcrypt.compare).not.toHaveBeenCalled();
+    });
+
+    it("should return error when password is invalid", async () => {
+      // Arrange
+      const email = "test@admin.com";
+      const password = "wrongpassword";
+
+      mockAdminRepository.findAdminByEmail.mockResolvedValue(ok([mockAdmin]));
+      (mockBcrypt.compare as jest.Mock).mockResolvedValue(false);
+
+      // Act
+      const result = await loginAdmin(email, password);
+
+      // Assert
+      expect(result.isErr()).toBe(true);
+      if (result.isErr()) {
+        expect(result.error).toBe(ERRORS.INVALID_ADMIN_CREDENTIALS);
       }
     });
 
-    it("should handle database error", async () => {
+    it("should handle database error during login", async () => {
       // Arrange
-      const authorId = 1;
+      const email = "test@admin.com";
+      const password = "password123";
 
-      mockAuthorRepository.getAuthorById.mockResolvedValue(err(ERRORS.DATABASE_ERROR));
+      mockAdminRepository.findAdminByEmail.mockResolvedValue(err(ERRORS.DATABASE_ERROR));
 
       // Act
-      const result = await getAuthorById(authorId);
+      const result = await loginAdmin(email, password);
 
       // Assert
       expect(result.isErr()).toBe(true);
@@ -402,168 +323,40 @@ describe("Admin Controller", () => {
     });
   });
 
-  describe("updateAuthorStatus", () => {
-    it("should successfully activate an author and return the updated author", async () => {
+  describe("refreshToken", () => {
+    it("should successfully refresh token and return new auth token", async () => {
       // Arrange
-      const authorID = 1;
-      const is_active = true;
-      const updatedAuthor = { ...mockAuthor, is_active: true };
+      const refreshTokenString = "valid.refresh.token";
+      const newAuthToken = "new.auth.token";
 
-      mockAuthorRepository.getAuthorById.mockResolvedValue(ok(mockAuthor));
-      mockAuthorRepository.updateAuthorStatus.mockResolvedValue(ok(updatedAuthor));
+      mockDecodeRefreshToken.mockReturnValue(mockTokenData);
+      mockCreateAuthToken.mockReturnValue(newAuthToken);
 
       // Act
-      const result = await updateAuthorStatus(authorID, is_active);
+      const result = await refreshToken(refreshTokenString);
 
       // Assert
       expect(result.isOk()).toBe(true);
       if (result.isOk()) {
-        expect(result.value.is_active).toBe(true);
-        expect(result.value.id).toBe(authorID);
+        expect(result.value).toBe(newAuthToken);
       }
     });
 
-    it("should successfully deactivate an author and return the updated author", async () => {
+    it("should return error when refresh token is invalid", async () => {
       // Arrange
-      const authorID = 1;
-      const is_active = false;
-      const updatedAuthor = { ...mockAuthor, is_active: false };
+      const invalidRefreshToken = "invalid.refresh.token";
 
-      mockAuthorRepository.getAuthorById.mockResolvedValue(ok(mockAuthor));
-      mockAuthorRepository.updateAuthorStatus.mockResolvedValue(ok(updatedAuthor));
+      mockDecodeRefreshToken.mockImplementation(() => {
+        throw new Error("Invalid token");
+      });
 
       // Act
-      const result = await updateAuthorStatus(authorID, is_active);
-
-      // Assert
-      expect(result.isOk()).toBe(true);
-      if (result.isOk()) {
-        expect(result.value.is_active).toBe(false);
-        expect(result.value.id).toBe(authorID);
-      }
-    });
-
-    it("should return error when author not found", async () => {
-      // Arrange
-      const authorID = 999;
-      const is_active = true;
-
-      mockAuthorRepository.getAuthorById.mockResolvedValue(err(ERRORS.AUTHOR_NOT_FOUND));
-
-      // Act
-      const result = await updateAuthorStatus(authorID, is_active);
+      const result = await refreshToken(invalidRefreshToken);
 
       // Assert
       expect(result.isErr()).toBe(true);
       if (result.isErr()) {
-        expect(result.error).toBe(ERRORS.AUTHOR_NOT_FOUND);
-      }
-    });
-
-    it("should handle database error during status update", async () => {
-      // Arrange
-      const authorID = 1;
-      const is_active = true;
-
-      mockAuthorRepository.getAuthorById.mockResolvedValue(ok(mockAuthor));
-      mockAuthorRepository.updateAuthorStatus.mockResolvedValue(err(ERRORS.DATABASE_ERROR));
-
-      // Act
-      const result = await updateAuthorStatus(authorID, is_active);
-
-      // Assert
-      expect(result.isErr()).toBe(true);
-      if (result.isErr()) {
-        expect(result.error).toBe(ERRORS.DATABASE_ERROR);
-      }
-    });
-  });
-
-  describe("deleteAuthor", () => {
-    it("should successfully delete an author with no articles and return the deleted author", async () => {
-      // Arrange
-      const authorID = 1;
-
-      mockAuthorRepository.getAuthorById.mockResolvedValue(ok(mockAuthor));
-      mockAuthorRepository.getAuthorArticlesCount.mockResolvedValue(ok(0));
-      mockAuthorRepository.deleteAuthor.mockResolvedValue(ok(mockAuthor));
-
-      // Act
-      const result = await deleteAuthor(authorID);
-
-      // Assert
-      expect(result.isOk()).toBe(true);
-      if (result.isOk()) {
-        expect(result.value).toEqual(mockAuthor);
-        expect(result.value.id).toBe(authorID);
-      }
-    });
-
-    it("should return error when author not found", async () => {
-      // Arrange
-      const authorID = 999;
-
-      mockAuthorRepository.getAuthorById.mockResolvedValue(err(ERRORS.AUTHOR_NOT_FOUND));
-
-      // Act
-      const result = await deleteAuthor(authorID);
-
-      // Assert
-      expect(result.isErr()).toBe(true);
-      if (result.isErr()) {
-        expect(result.error).toBe(ERRORS.AUTHOR_NOT_FOUND);
-      }
-    });
-
-    it("should return error when author has articles", async () => {
-      // Arrange
-      const authorID = 1;
-
-      mockAuthorRepository.getAuthorById.mockResolvedValue(ok(mockAuthor));
-      mockAuthorRepository.getAuthorArticlesCount.mockResolvedValue(ok(5));
-
-      // Act
-      const result = await deleteAuthor(authorID);
-
-      // Assert
-      expect(result.isErr()).toBe(true);
-      if (result.isErr()) {
-        expect(result.error).toBe(ERRORS.AUTHOR_CANNOT_BE_DELETED_ARTICLES_FOUND);
-      }
-    });
-
-    it("should handle database error when checking article count", async () => {
-      // Arrange
-      const authorID = 1;
-
-      mockAuthorRepository.getAuthorById.mockResolvedValue(ok(mockAuthor));
-      mockAuthorRepository.getAuthorArticlesCount.mockResolvedValue(err(ERRORS.DATABASE_ERROR));
-
-      // Act
-      const result = await deleteAuthor(authorID);
-
-      // Assert
-      expect(result.isErr()).toBe(true);
-      if (result.isErr()) {
-        expect(result.error).toBe(ERRORS.DATABASE_ERROR);
-      }
-    });
-
-    it("should handle database error during deletion", async () => {
-      // Arrange
-      const authorID = 1;
-
-      mockAuthorRepository.getAuthorById.mockResolvedValue(ok(mockAuthor));
-      mockAuthorRepository.getAuthorArticlesCount.mockResolvedValue(ok(0));
-      mockAuthorRepository.deleteAuthor.mockResolvedValue(err(ERRORS.DATABASE_ERROR));
-
-      // Act
-      const result = await deleteAuthor(authorID);
-
-      // Assert
-      expect(result.isErr()).toBe(true);
-      if (result.isErr()) {
-        expect(result.error).toBe(ERRORS.DATABASE_ERROR);
+        expect(result.error).toBe(ERRORS.INVALID_REFRESH_TOKEN);
       }
     });
   });

@@ -27,3 +27,23 @@ export interface Author extends RowDataPacket {
   is_active: boolean;
   created_at: Date;
 }
+
+export type AuthorView = {
+  id: number;
+  name: string;
+  about: string | null;
+  profession: string | null;
+  profile_photo_url: string | null;
+  email: string;
+}
+
+export const convertAuthorToView = (author: Author) => {
+  return {
+    id: author.id,
+    name: author.name,
+    about: author.about,
+    profession: author.profession,
+    profile_photo_url: author.profile_photo_url,
+    email: author.email,
+  };
+};
