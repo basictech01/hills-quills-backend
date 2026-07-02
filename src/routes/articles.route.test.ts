@@ -1,15 +1,14 @@
 import request from 'supertest';
 import express from 'express';
 import articleRouter from './articles.route.ts';
-import { ERRORS } from '@utils/error.ts';
+import { ERRORS } from '../utils/error.ts';
 import { ok, err } from 'neverthrow';
-import { Article, ArticlePublishedView } from '@models/article.model.ts';
+import { Article, ArticlePublishedView, ArticleWithAuthor } from '../models/article.model.ts';
 
 // Mock the article controller
-jest.mock('@controller/article.controller.ts', () => ({
+jest.mock('../controller/article.controller.ts', () => ({
   getArticles: jest.fn(),
   getPendingArticles: jest.fn(),
-  getApprovedArticles: jest.fn(),
   searchApprovedArticles: jest.fn(),
   getApprovedArticlesByCategory: jest.fn(),
   getApprovedArticlesByRegion: jest.fn(),
@@ -19,6 +18,15 @@ jest.mock('@controller/article.controller.ts', () => ({
   rejectArticle: jest.fn(),
   deleteArticle: jest.fn(),
   updateArticle: jest.fn(),
+  updateArticleStatus: jest.fn(),
+  getTagsForArticle: jest.fn(),
+  getArticleByID: jest.fn(),
+  getLatestApprovedArticles: jest.fn(),
+  getApprovedTopArticles: jest.fn(),
+  getApprovedForEachRegion: jest.fn(),
+  getApprovedArticlesByTag: jest.fn(),
+  getApprovedGarhwalArticles: jest.fn(),
+  getApprovedKumaonArticles: jest.fn(),
 }));
 
 jest.mock('../config/env.ts', () => {
@@ -31,7 +39,6 @@ jest.mock('../config/env.ts', () => {
 import {
   getArticles,
   getPendingArticles,
-  getApprovedArticles,
   searchApprovedArticles,
   getApprovedArticlesByCategory,
   getApprovedArticlesByRegion,
@@ -41,12 +48,20 @@ import {
   rejectArticle,
   deleteArticle,
   updateArticle,
-} from '@controller/article.controller.ts';
-import { createAuthToken, createExpiredAuthToken } from '@utils/jwt.ts';
+  updateArticleStatus,
+  getTagsForArticle,
+  getArticleByID,
+  getLatestApprovedArticles,
+  getApprovedTopArticles,
+  getApprovedForEachRegion,
+  getApprovedArticlesByTag,
+  getApprovedGarhwalArticles,
+  getApprovedKumaonArticles,
+} from '../controller/article.controller.ts';
+import { createAuthToken, createExpiredAuthToken } from '../utils/jwt.ts';
 
 const mockGetArticles = getArticles as jest.MockedFunction<typeof getArticles>;
 const mockGetPendingArticles = getPendingArticles as jest.MockedFunction<typeof getPendingArticles>;
-const mockGetApprovedArticles = getApprovedArticles as jest.MockedFunction<typeof getApprovedArticles>;
 const mockSearchApprovedArticles = searchApprovedArticles as jest.MockedFunction<typeof searchApprovedArticles>;
 const mockGetApprovedArticlesByCategory = getApprovedArticlesByCategory as jest.MockedFunction<typeof getApprovedArticlesByCategory>;
 const mockGetApprovedArticlesByRegion = getApprovedArticlesByRegion as jest.MockedFunction<typeof getApprovedArticlesByRegion>;
@@ -56,6 +71,15 @@ const mockApproveArticle = approveArticle as jest.MockedFunction<typeof approveA
 const mockRejectArticle = rejectArticle as jest.MockedFunction<typeof rejectArticle>;
 const mockDeleteArticle = deleteArticle as jest.MockedFunction<typeof deleteArticle>;
 const mockUpdateArticle = updateArticle as jest.MockedFunction<typeof updateArticle>;
+const mockUpdateArticleStatus = updateArticleStatus as jest.MockedFunction<typeof updateArticleStatus>;
+const mockGetTagsForArticle = getTagsForArticle as jest.MockedFunction<typeof getTagsForArticle>;
+const mockGetArticleByID = getArticleByID as jest.MockedFunction<typeof getArticleByID>;
+const mockGetLatestApprovedArticles = getLatestApprovedArticles as jest.MockedFunction<typeof getLatestApprovedArticles>;
+const mockGetApprovedTopArticles = getApprovedTopArticles as jest.MockedFunction<typeof getApprovedTopArticles>;
+const mockGetApprovedForEachRegion = getApprovedForEachRegion as jest.MockedFunction<typeof getApprovedForEachRegion>;
+const mockGetApprovedArticlesByTag = getApprovedArticlesByTag as jest.MockedFunction<typeof getApprovedArticlesByTag>;
+const mockGetApprovedGarhwalArticles = getApprovedGarhwalArticles as jest.MockedFunction<typeof getApprovedGarhwalArticles>;
+const mockGetApprovedKumaonArticles = getApprovedKumaonArticles as jest.MockedFunction<typeof getApprovedKumaonArticles>;
 
 // Create test app
 const app = express();
@@ -91,7 +115,6 @@ const mockArticle: Article = {
     id: 1,
     author_id: 2,
     title: 'Test Article',
-    description: 'Test description',
     content: 'Test content',
     category: 'politics',
     region: 'dehradun',
@@ -107,13 +130,24 @@ const mockArticlePublishedView: ArticlePublishedView = {
     id: 1,
     author_id: 2,
     title: 'Test Article',
-    description: 'Test description',
     content: 'Test content',
     category: 'politics',
     region: 'dehradun',
     image: 'https://example.com/image.jpg',
     publish_date: new Date('2025-01-01T00:00:00.000Z'),
+    tags: [],
+    updated_at: new Date('2025-01-01T00:00:00.000Z'),
 } as ArticlePublishedView;
+
+const mockArticleWithAuthor: ArticleWithAuthor = {
+    ...mockArticle,
+    author_name: 'Test Author',
+    author_email: 'author@test.com',
+    author_profile_photo_url: 'https://example.com/author.jpg',
+    author_about: 'Test author bio',
+    author_profession: 'Journalist',
+    tags: ['politics', 'test']
+} as ArticleWithAuthor;
 
 const mockArticlesArray = [mockArticle];
 const mockPublishedArticlesArray = [mockArticlePublishedView];
@@ -123,29 +157,44 @@ describe('Article Router', () => {
     jest.clearAllMocks();
   });
 
-  describe('GET /', () => {
-    it('should successfully fetch approved articles for public', async () => {
+  describe('GET /approved/latest', () => {
+    it('should successfully fetch latest approved articles for public', async () => {
       // Arrange
-      mockGetApprovedArticles.mockResolvedValue(ok(mockPublishedArticlesArray));
+      const mockPaginatedResponse = {
+        data: mockArticlesArray,
+        pagination: {
+          hasNext: false,
+          nextCursor: 1
+        }
+      };
+      mockGetLatestApprovedArticles.mockResolvedValue(ok(mockPaginatedResponse));
 
       // Act
       const response = await request(app)
-        .get('/articles?cursor=1&limit=10')
+        .get('/articles/approved/latest?cursor=1&limit=10')
         .expect(200);
 
       // Assert
       expect(response.body.success).toBe(true);
-      expect(response.body.data).toEqual(JSON.parse(JSON.stringify(mockPublishedArticlesArray)));
+      expect(response.body.data).toEqual(JSON.parse(JSON.stringify(mockPaginatedResponse.data)));
+      expect(response.body.pagination).toEqual(JSON.parse(JSON.stringify(mockPaginatedResponse.pagination)));
       expect(response.body.message).toBe('Articles fetched successfully');
     });
 
     it('should use default pagination values when not provided', async () => {
       // Arrange
-      mockGetApprovedArticles.mockResolvedValue(ok(mockPublishedArticlesArray));
+      const mockPaginatedResponse = {
+        data: mockArticlesArray,
+        pagination: {
+          hasNext: false,
+          nextCursor: 1
+        }
+      };
+      mockGetLatestApprovedArticles.mockResolvedValue(ok(mockPaginatedResponse));
 
       // Act
       const response = await request(app)
-        .get('/articles')
+        .get('/articles/approved/latest')
         .expect(200);
 
       // Assert
@@ -155,11 +204,11 @@ describe('Article Router', () => {
     it('should return error when controller returns an error', async () => {
       // Arrange
       const controllerError = ERRORS.INTERNAL_SERVER_ERROR;
-      mockGetApprovedArticles.mockResolvedValue(err(controllerError));
+      mockGetLatestApprovedArticles.mockResolvedValue(err(controllerError));
 
       // Act
       const response = await request(app)
-        .get('/articles')
+        .get('/articles/approved/latest')
         .expect(500);
 
       // Assert
@@ -173,7 +222,7 @@ describe('Article Router', () => {
     it('should successfully search approved articles', async () => {
       // Arrange
       const searchTerm = 'test search';
-      mockSearchApprovedArticles.mockResolvedValue(ok(mockPublishedArticlesArray));
+      mockSearchApprovedArticles.mockResolvedValue(ok(mockArticlesArray));
 
       // Act
       const response = await request(app)
@@ -182,7 +231,7 @@ describe('Article Router', () => {
 
       // Assert
       expect(response.body.success).toBe(true);
-      expect(response.body.data).toEqual(JSON.parse(JSON.stringify(mockPublishedArticlesArray)));
+      expect(response.body.data).toEqual(JSON.parse(JSON.stringify(mockArticlesArray)));
       expect(response.body.message).toBe('Articles fetched successfully');
     });
 
@@ -197,20 +246,20 @@ describe('Article Router', () => {
     });
   });
 
-  describe('GET /category/:category', () => {
+  describe('GET /approved/category/:category', () => {
     it('should successfully fetch articles by category', async () => {
       // Arrange
       const category = 'politics';
-      mockGetApprovedArticlesByCategory.mockResolvedValue(ok(mockPublishedArticlesArray));
+      mockGetApprovedArticlesByCategory.mockResolvedValue(ok(mockArticlesArray));
 
       // Act
       const response = await request(app)
-        .get(`/articles/category/${category}?cursor=1&limit=10`)
+        .get(`/articles/approved/category/${category}?cursor=1&limit=10`)
         .expect(200);
 
       // Assert
       expect(response.body.success).toBe(true);
-      expect(response.body.data).toEqual(JSON.parse(JSON.stringify(mockPublishedArticlesArray)));
+      expect(response.body.data).toEqual(JSON.parse(JSON.stringify(mockArticlesArray)));
       expect(response.body.message).toBe('Articles fetched successfully');
     });
 
@@ -222,7 +271,7 @@ describe('Article Router', () => {
 
       // Act
       const response = await request(app)
-        .get(`/articles/category/${category}`)
+        .get(`/articles/approved/category/${category}`)
         .expect(400);
 
       // Assert
@@ -232,20 +281,20 @@ describe('Article Router', () => {
     });
   });
 
-  describe('GET /region/:region', () => {
+  describe('GET /approved/region/:region', () => {
     it('should successfully fetch articles by region', async () => {
       // Arrange
       const region = 'dehradun';
-      mockGetApprovedArticlesByRegion.mockResolvedValue(ok(mockPublishedArticlesArray));
+      mockGetApprovedArticlesByRegion.mockResolvedValue(ok(mockArticlesArray));
 
       // Act
       const response = await request(app)
-        .get(`/articles/region/${region}?cursor=1&limit=10`)
+        .get(`/articles/approved/region/${region}?cursor=1&limit=10`)
         .expect(200);
 
       // Assert
       expect(response.body.success).toBe(true);
-      expect(response.body.data).toEqual(JSON.parse(JSON.stringify(mockPublishedArticlesArray)));
+      expect(response.body.data).toEqual(JSON.parse(JSON.stringify(mockArticlesArray)));
       expect(response.body.message).toBe('Articles fetched successfully');
     });
 
@@ -257,7 +306,7 @@ describe('Article Router', () => {
 
       // Act
       const response = await request(app)
-        .get(`/articles/region/${region}`)
+        .get(`/articles/approved/region/${region}`)
         .expect(400);
 
       // Assert
@@ -267,27 +316,27 @@ describe('Article Router', () => {
     });
   });
 
-  describe('GET /articles/:id', () => {
+  describe('GET /approved/:id', () => {
     it('should successfully fetch article by ID', async () => {
       // Arrange
       const articleId = 1;
-      mockGetApprovedArticleById.mockResolvedValue(ok(mockArticlePublishedView));
+      mockGetApprovedArticleById.mockResolvedValue(ok(mockArticleWithAuthor));
 
       // Act
       const response = await request(app)
-        .get(`/articles/articles/${articleId}`)
+        .get(`/articles/approved/${articleId}`)
         .expect(200);
 
       // Assert
       expect(response.body.success).toBe(true);
-      expect(response.body.data).toEqual(JSON.parse(JSON.stringify(mockArticlePublishedView)));
+      expect(response.body.data).toEqual(JSON.parse(JSON.stringify(mockArticleWithAuthor)));
       expect(response.body.message).toBe('Article fetched successfully');
     });
 
     it('should return error when article ID is not a number', async () => {
       // Act
       const response = await request(app)
-        .get('/articles/articles/invalid')
+        .get('/articles/approved/invalid')
         .expect(400);
 
       // Assert
@@ -299,7 +348,7 @@ describe('Article Router', () => {
     it('should return error when article ID is decimal', async () => {
       // Act
       const response = await request(app)
-        .get('/articles/articles/1.5')
+        .get('/articles/approved/1.5')
         .expect(400);
 
       // Assert
@@ -311,7 +360,7 @@ describe('Article Router', () => {
     it('should return error when article ID is zero or negative', async () => {
       // Act
       const response = await request(app)
-        .get('/articles/articles/0')
+        .get('/articles/approved/0')
         .expect(400);
 
       // Assert
@@ -328,7 +377,7 @@ describe('Article Router', () => {
 
       // Act
       const response = await request(app)
-        .get(`/articles/articles/${articleId}`)
+        .get(`/articles/approved/${articleId}`)
         .expect(404);
 
       // Assert
@@ -420,17 +469,169 @@ describe('Article Router', () => {
     });
   });
 
+  describe('GET /approved/tag/:tag', () => {
+    it('should successfully fetch articles by tag', async () => {
+      // Arrange
+      const tag = 'technology';
+      mockGetApprovedArticlesByTag.mockResolvedValue(ok(mockArticlesArray));
+
+      // Act
+      const response = await request(app)
+        .get(`/articles/approved/tag/${tag}?cursor=1&limit=10`)
+        .expect(200);
+
+      // Assert
+      expect(response.body.success).toBe(true);
+      expect(response.body.data).toEqual(JSON.parse(JSON.stringify(mockArticlesArray)));
+      expect(response.body.message).toBe('Articles fetched successfully');
+    });
+  });
+
+  describe('GET /approved/region-set', () => {
+    it('should successfully fetch articles from each region', async () => {
+      // Arrange
+      mockGetApprovedForEachRegion.mockResolvedValue(ok(mockArticlesArray));
+
+      // Act
+      const response = await request(app)
+        .get('/articles/approved/region-set')
+        .expect(200);
+
+      // Assert
+      expect(response.body.success).toBe(true);
+      expect(response.body.data).toEqual(JSON.parse(JSON.stringify(mockArticlesArray)));
+      expect(response.body.message).toBe('Articles fetched successfully');
+    });
+  });
+
+  describe('GET /approved/top', () => {
+    it('should successfully fetch top articles', async () => {
+      // Arrange
+      mockGetApprovedTopArticles.mockResolvedValue(ok(mockArticlesArray));
+
+      // Act
+      const response = await request(app)
+        .get('/articles/approved/top?cursor=1&limit=10')
+        .expect(200);
+
+      // Assert
+      expect(response.body.success).toBe(true);
+      expect(response.body.data).toEqual(JSON.parse(JSON.stringify(mockArticlesArray)));
+      expect(response.body.message).toBe('Articles fetched successfully');
+    });
+  });
+
+  describe('GET /approved/garhwal', () => {
+    it('should successfully fetch Garhwal articles', async () => {
+      // Arrange
+      mockGetApprovedGarhwalArticles.mockResolvedValue(ok(mockArticlesArray));
+
+      // Act
+      const response = await request(app)
+        .get('/articles/approved/garhwal?cursor=1&limit=10')
+        .expect(200);
+
+      // Assert
+      expect(response.body.success).toBe(true);
+      expect(response.body.data).toEqual(JSON.parse(JSON.stringify(mockArticlesArray)));
+      expect(response.body.message).toBe('Articles fetched successfully');
+    });
+  });
+
+  describe('GET /approved/kumaon', () => {
+    it('should successfully fetch Kumaon articles', async () => {
+      // Arrange
+      mockGetApprovedKumaonArticles.mockResolvedValue(ok(mockArticlesArray));
+
+      // Act
+      const response = await request(app)
+        .get('/articles/approved/kumaon?cursor=1&limit=10')
+        .expect(200);
+
+      // Assert
+      expect(response.body.success).toBe(true);
+      expect(response.body.data).toEqual(JSON.parse(JSON.stringify(mockArticlesArray)));
+      expect(response.body.message).toBe('Articles fetched successfully');
+    });
+  });
+
+  describe('GET /tags/:id', () => {
+    it('should successfully fetch article tags with authentication', async () => {
+      // Arrange
+      const articleId = 1;
+      const mockTags = ['technology', 'politics'];
+      mockGetTagsForArticle.mockResolvedValue(ok(mockTags));
+      const token = getNonAdminAuthToken();
+
+      // Act
+      const response = await request(app)
+        .get(`/articles/tags/${articleId}`)
+        .set('Authorization', `Bearer ${token}`)
+        .expect(200);
+
+      // Assert
+      expect(response.body.success).toBe(true);
+      expect(response.body.data).toEqual(mockTags);
+      expect(response.body.message).toBe('Tags fetched successfully');
+    });
+
+    it('should return error when user is not authenticated', async () => {
+      // Act
+      const response = await request(app)
+        .get('/articles/tags/1')
+        .expect(401);
+
+      // Assert
+      expect(response.body.success).toBe(false);
+      expect(response.body.error.code).toBe(ERRORS.UNAUTHORIZED.code);
+      expect(response.body.error.message).toBe(ERRORS.UNAUTHORIZED.message);
+    });
+  });
+
+  describe('GET /view/:id', () => {
+    it('should successfully fetch article by ID for authenticated user', async () => {
+      // Arrange
+      const articleId = 1;
+      mockGetArticleByID.mockResolvedValue(ok(mockArticleWithAuthor));
+      const token = getNonAdminAuthToken();
+
+      // Act
+      const response = await request(app)
+        .get(`/articles/view/${articleId}`)
+        .set('Authorization', `Bearer ${token}`)
+        .expect(200);
+
+      // Assert
+      expect(response.body.success).toBe(true);
+      expect(response.body.data).toEqual(JSON.parse(JSON.stringify(mockArticleWithAuthor)));
+      expect(response.body.message).toBe('Article fetched successfully');
+    });
+
+    it('should return error when user is not authenticated', async () => {
+      // Act
+      const response = await request(app)
+        .get('/articles/view/1')
+        .expect(401);
+
+      // Assert
+      expect(response.body.success).toBe(false);
+      expect(response.body.error.code).toBe(ERRORS.UNAUTHORIZED.code);
+      expect(response.body.error.message).toBe(ERRORS.UNAUTHORIZED.message);
+    });
+  });
+
   describe('POST /', () => {
     it('should successfully create article with authenticated user', async () => {
       // Arrange
       const requestBody = {
         authorId: 2,
         title: 'New Article',
-        description: 'New description',
         content: 'New content',
         category: 'politics',
-        region: 'dehradun',
+        region: 'Dehradun',
         image: 'https://example.com/new-image.jpg',
+        tags: ['politics', 'news'],
+        status: 'draft'
       };
       
       mockCreateArticle.mockResolvedValue(ok(mockArticle));
@@ -454,11 +655,12 @@ describe('Article Router', () => {
       const requestBody = {
         authorId: 2,
         title: 'New Article',
-        description: 'New description',
         content: 'New content',
         category: 'politics',
         region: 'Dehradun',
         image: 'https://example.com/new-image.jpg',
+        tags: ['politics', 'news'],
+        status: 'draft'
       };
       
       mockCreateArticle.mockResolvedValue(ok(mockArticle));
@@ -480,7 +682,7 @@ describe('Article Router', () => {
       const requestBody = {
         authorId: 2,
         title: 'New Article',
-        // missing description, content, category
+        // missing content, category, region, image, tags
       };
       const token = getNonAdminAuthToken();
 
@@ -500,9 +702,12 @@ describe('Article Router', () => {
       const requestBody = {
         authorId: 2,
         title: 'New Article',
-        description: 'New description',
         content: 'New content',
         category: 'politics',
+        region: 'Dehradun',
+        image: 'https://example.com/image.jpg',
+        tags: ['politics'],
+        status: 'draft'
       };
 
       // Act
@@ -522,11 +727,12 @@ describe('Article Router', () => {
       const requestBody = {
         authorId: 2,
         title: 'New Article',
-        description: 'New description',
         content: 'New content',
         category: 'invalid_category',
         region: 'Dehradun',
         image: 'https://example.com/new-image.jpg',
+        tags: ['test'],
+        status: 'draft'
       };
       const controllerError = ERRORS.INVALID_CATEGORY;
       mockCreateArticle.mockResolvedValue(err(controllerError));
@@ -657,13 +863,79 @@ describe('Article Router', () => {
     });
   });
 
+  describe('PATCH /:id/status (Admin)', () => {
+    it('should successfully update article status with admin authentication', async () => {
+      // Arrange
+      const articleId = 1;
+      const requestBody = {
+        status: 'approved'
+      };
+      mockUpdateArticleStatus.mockResolvedValue(ok(mockArticle));
+      const token = getAdminAuthToken();
+
+      // Act
+      const response = await request(app)
+        .patch(`/articles/${articleId}/status`)
+        .set('Authorization', `Bearer ${token}`)
+        .send(requestBody)
+        .expect(200);
+
+      // Assert
+      expect(response.body.success).toBe(true);
+      expect(response.body.data).toEqual(JSON.parse(JSON.stringify(mockArticle)));
+      expect(response.body.message).toBe('Article status updated successfully');
+    });
+
+    it('should successfully reject article with reason', async () => {
+      // Arrange
+      const articleId = 1;
+      const requestBody = {
+        status: 'rejected',
+        rejection_reason: 'Content does not meet guidelines'
+      };
+      mockUpdateArticleStatus.mockResolvedValue(ok(mockArticle));
+      const token = getAdminAuthToken();
+
+      // Act
+      const response = await request(app)
+        .patch(`/articles/${articleId}/status`)
+        .set('Authorization', `Bearer ${token}`)
+        .send(requestBody)
+        .expect(200);
+
+      // Assert
+      expect(response.body.success).toBe(true);
+      expect(response.body.data).toEqual(JSON.parse(JSON.stringify(mockArticle)));
+      expect(response.body.message).toBe('Article status updated successfully');
+    });
+
+    it('should return error when user is not admin', async () => {
+      // Arrange
+      const token = getNonAdminAuthToken();
+      const requestBody = {
+        status: 'approved'
+      };
+
+      // Act
+      const response = await request(app)
+        .patch('/articles/1/status')
+        .set('Authorization', `Bearer ${token}`)
+        .send(requestBody)
+        .expect(403);
+
+      // Assert
+      expect(response.body.success).toBe(false);
+      expect(response.body.error.code).toBe(ERRORS.ADMIN_ONLY_ROUTE.code);
+      expect(response.body.error.message).toBe(ERRORS.ADMIN_ONLY_ROUTE.message);
+    });
+  });
+
   describe('PUT /:id', () => {
     it('should successfully update article with authenticated user', async () => {
       // Arrange
       const articleId = 1;
       const requestBody = {
         title: 'Updated Title',
-        description: 'Updated description',
         category: 'economy',
       };
       mockUpdateArticle.mockResolvedValue(ok(mockArticle));
@@ -864,7 +1136,6 @@ describe('Article Router', () => {
         .get('/articles/all')
         .expect(401);
     
-      console.log(response);
       // Assert
       expect(response.body.success).toBe(false);
       expect(response.body.error.code).toBe(ERRORS.UNAUTHORIZED.code);

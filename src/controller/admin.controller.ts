@@ -16,7 +16,6 @@ export const getProfile = async (adminId: number): Promise<Result<AdminView, Req
     }
     return ok({
         id: admin.value.id,
-        username: admin.value.username,
         email: admin.value.email,
         role: admin.value.role,
     });
@@ -43,7 +42,6 @@ export const updateAdminProfile = async (userID: number, email: string): Promise
     }
     return ok({
         id: updatedAdmin.value.id,
-        username: updatedAdmin.value.username,
         email: updatedAdmin.value.email,
         role: updatedAdmin.value.role,
     });
@@ -110,13 +108,11 @@ export const loginAdmin = async (email: string, password: string): Promise<Resul
         id: admin.value[0].id,
         is_admin: true,
         email: admin.value[0].email,
-        username: admin.value[0].username,
     };
     const token = createAuthToken(tokenData);
     const refreshToken = createRefreshToken(tokenData);
     return ok({
         id: admin.value[0].id,
-        username: admin.value[0].username,
         email: admin.value[0].email,
         role: admin.value[0].role,
         token,

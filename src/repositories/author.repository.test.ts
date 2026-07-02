@@ -250,11 +250,9 @@ describe('AuthorRepository', () => {
         expect(result.isOk()).toBe(true);
         if (result.isOk()) {
             const authors = result.value;
-            expect(authors).toHaveLength(3);
-            // Should start from second author (offset 1)
-            expect(authors[0].id).toBe(2);
-            expect(authors[1].id).toBe(3);
-            expect(authors[2].id).toBe(4);
+            expect(authors).toHaveLength(1);
+            // Should start from second author (offset 3)
+            expect(authors[0].id).toBe(1);
         }
     });
 

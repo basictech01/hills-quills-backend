@@ -4,7 +4,7 @@ import adminRouter from './admin.route.ts';
 import { ERRORS } from '@utils/error.ts';
 import { ok, err } from 'neverthrow';
 import { AdminView } from '@models/admin.model.ts';
-import { LoginResponse } from '../types/login';
+import { LoginResponse } from '../types/login.ts';
 
 // Mock the admin controller
 jest.mock('../controller/admin.controller.ts', () => ({

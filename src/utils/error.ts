@@ -113,6 +113,10 @@ export const ERRORS = {
     ARTICLE_SEARCH_FAILED: new RequestError("Article search failed", 50016, 500),
     INVALID_CATEGORY: new RequestError("Invalid article category", 50017, 400),
     INVALID_REGION: new RequestError("Invalid article region", 50018, 400),
+    TAG_NOT_FOUND: new RequestError("Tag not found", 50019, 404),
+    ERROR_UPDATING_TAGS: new RequestError("Error updating tags", 50020, 500),
+    INVALID_STATUS: new RequestError("Invalid article status", 50021, 400),
+    REJECTION_REASON_REQUIRED: new RequestError("Rejection reason is required when rejecting an article", 50022, 400),
     
     // Web Story Service Errors (6xxxx)
     WEB_STORY_NOT_FOUND: new RequestError("Web story not found", 60001, 404),

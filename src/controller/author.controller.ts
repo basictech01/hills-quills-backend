@@ -102,6 +102,7 @@ export const signupAuthor = async (
         id: create_author_result.value.id,
         name,
         email,
+        is_active: create_author_result.value.is_active,
         about: about || null,
         profession: profession || null,
         profile_photo_url: profile_photo_url || null,
@@ -160,41 +161,25 @@ export const getProfile = async (authorId: number): Promise<Result<AuthorView, R
 
 
 // Admin fetches all authors
-export const getPaginatedAllAuthors = async (page: number, limit: number, search?: string): Promise<Result<Paginated<AuthorView>, RequestError>> => {
-    const offset = (page - 1) * limit;
-    
-    let authors;
-    let totalCount;
-    
-    if (search) {
-        authors = await AuthorRepository.searchAuthors(search as string, limit, offset);
-        if (authors.isErr()) {
-            return err(authors.error);
-        }
-        
-        totalCount = await AuthorRepository.getAuthorsSearchCount(search as string);
-        if (totalCount.isErr()) {
-            return err(totalCount.error);
-        }
-    } else {
-        authors = await AuthorRepository.getAllAuthors(limit, offset);
-        if (authors.isErr()) {
-            return err(authors.error);
-        }
-        
-        totalCount = await AuthorRepository.getAuthorsCount();
-        if (totalCount.isErr()) {
-            return err(totalCount.error);
-        }
+export const getPaginatedAllAuthors = async (cursor: number, limit: number): Promise<Result<Paginated<AuthorView>, RequestError>> => {
+    const authors = await AuthorRepository.getAllAuthors(cursor, limit);
+    if (authors.isErr()) {
+        return err(authors.error);
     }
-    
+
+    let hasNext = false;
+
+    if(authors.value.length === limit) {
+        hasNext = true;
+    }
+
+    const lastAuthor = authors.value[authors.value.length - 1];
+
     return ok({
         data: authors.value.map(convertAuthorToView),
         pagination: {
-            current_page: page,
-            total_pages: Math.ceil(totalCount.value / limit),
-            total_count: totalCount.value,
-            per_page: limit
+            hasNext,
+            nextCursor: lastAuthor.id,
         }
     });
 };
@@ -210,6 +195,7 @@ export const getAuthorById = async (authorId: number): Promise<Result<AuthorView
     return ok(convertAuthorToView(author.value));
 };
 
+
 // Admin can activate or deactivate an author
 export const updateAuthorStatus = async (authorID: number, is_active: boolean): Promise<Result<AuthorView, RequestError>> => {
     // Check if author exists
@@ -224,6 +210,7 @@ export const updateAuthorStatus = async (authorID: number, is_active: boolean): 
     }
     return ok(convertAuthorToView(updatedAuthor.value));
 };
+
 
 // Admin can delete an author
 export const deleteAuthor = async (authorID: number): Promise<Result<AuthorView, RequestError>> => {
@@ -252,6 +239,7 @@ export const deleteAuthor = async (authorID: number): Promise<Result<AuthorView,
     }
     return ok(convertAuthorToView(deletedAuthor.value));
 };
+
 
 export const refreshToken = async (refresh_token: string): Promise<Result<string, RequestError>> => {
     try {

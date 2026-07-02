@@ -4,7 +4,7 @@
   "main": "dist/app.js",
   "type": "module",
   "scripts": {
-    "test": "jest --config=jest.config.js",
+    "test": "jest ",
     "start": "node dist/app.js",
     "dev": "npx tsx watch src/app.ts",
     "build": "tsc",
@@ -15,6 +15,7 @@
   "license": "ISC",
   "description": "",
   "dependencies": {
+    "@azure/storage-blob": "^12.28.0",
     "bcryptjs": "^3.0.2",
     "cloudinary": "^1.41.3",
     "cookie-parser": "^1.4.7",
@@ -29,6 +30,7 @@
     "multer-storage-cloudinary": "^4.0.0",
     "mysql2": "^3.14.1",
     "neverthrow": "^8.2.0",
+    "node-cache": "^5.1.2",
     "nodemailer": "^7.0.3",
     "nodemon": "^3.1.10",
     "rimraf": "^4.4.1",
@@ -62,6 +64,6 @@
     "typescript-eslint": "^8.32.1"
   },
   "volta": {
-    "node": "20.19.4"
+    "node": "22.19.0"
   }
 }

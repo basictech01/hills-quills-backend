@@ -75,6 +75,7 @@ const mockAuthorView: AuthorView = {
   about: "Experienced writer and journalist",
   profession: "Journalist",
   profile_photo_url: "https://example.com/john.jpg",
+  is_active: true,
 };
 
 const mockAuthors: Author[] = [
@@ -421,60 +422,54 @@ describe("Author Controller", () => {
   });
 
   describe("getPaginatedAllAuthors", () => {
-    it("should successfully return paginated authors without search", async () => {
+    it("should successfully return paginated authors", async () => {
       // Arrange
-      const page = 1;
+      const cursor = 100;
       const limit = 10;
-      const totalCount = 3;
 
       mockAuthorRepository.getAllAuthors.mockResolvedValue(ok(mockAuthors));
-      mockAuthorRepository.getAuthorsCount.mockResolvedValue(ok(totalCount));
 
       // Act
-      const result = await getPaginatedAllAuthors(page, limit);
+      const result = await getPaginatedAllAuthors(cursor, limit);
 
       // Assert
       expect(result.isOk()).toBe(true);
       if (result.isOk()) {
         expect(result.value.data).toHaveLength(3);
-        expect(result.value.pagination.current_page).toBe(page);
-        expect(result.value.pagination.total_pages).toBe(1);
-        expect(result.value.pagination.total_count).toBe(totalCount);
-        expect(result.value.pagination.per_page).toBe(limit);
+        expect(result.value.pagination.hasNext).toBe(false); // Since we have 3 items < limit 10
+        expect(result.value.pagination.nextCursor).toBe(mockAuthors[2].id); // Last author's ID
       }
+      expect(mockAuthorRepository.getAllAuthors).toHaveBeenCalledWith(cursor, limit);
     });
 
-    it("should successfully return paginated authors with search", async () => {
+    it("should return hasNext=true when result count equals limit", async () => {
       // Arrange
-      const page = 1;
-      const limit = 10;
-      const search = "John";
-      const totalCount = 1;
-      const searchResults = [mockAuthor];
-
-      mockAuthorRepository.searchAuthors.mockResolvedValue(ok(searchResults));
-      mockAuthorRepository.getAuthorsSearchCount.mockResolvedValue(ok(totalCount));
+      const cursor = 100;
+      const limit = 3; // Same as mockAuthors length
+      
+      mockAuthorRepository.getAllAuthors.mockResolvedValue(ok(mockAuthors));
 
       // Act
-      const result = await getPaginatedAllAuthors(page, limit, search);
+      const result = await getPaginatedAllAuthors(cursor, limit);
 
       // Assert
       expect(result.isOk()).toBe(true);
       if (result.isOk()) {
-        expect(result.value.data).toHaveLength(1);
-        expect(result.value.pagination.total_count).toBe(totalCount);
+        expect(result.value.data).toHaveLength(3);
+        expect(result.value.pagination.hasNext).toBe(true); // Since count equals limit
+        expect(result.value.pagination.nextCursor).toBe(mockAuthors[2].id);
       }
     });
 
     it("should handle database error when getting authors", async () => {
       // Arrange
-      const page = 1;
+      const cursor = 100;
       const limit = 10;
 
       mockAuthorRepository.getAllAuthors.mockResolvedValue(err(ERRORS.DATABASE_ERROR));
 
       // Act
-      const result = await getPaginatedAllAuthors(page, limit);
+      const result = await getPaginatedAllAuthors(cursor, limit);
 
       // Assert
       expect(result.isErr()).toBe(true);
@@ -483,21 +478,31 @@ describe("Author Controller", () => {
       }
     });
 
-    it("should handle database error when getting authors count", async () => {
+    it("should handle single author result", async () => {
       // Arrange
-      const page = 1;
+      const cursor = 100;
       const limit = 10;
+      const singleAuthor = [mockAuthor];
 
-      mockAuthorRepository.getAllAuthors.mockResolvedValue(ok(mockAuthors));
-      mockAuthorRepository.getAuthorsCount.mockResolvedValue(err(ERRORS.DATABASE_ERROR));
+      mockAuthorRepository.getAllAuthors.mockResolvedValue(ok(singleAuthor));
 
       // Act
-      const result = await getPaginatedAllAuthors(page, limit);
+      const result = await getPaginatedAllAuthors(cursor, limit);
 
       // Assert
-      expect(result.isErr()).toBe(true);
-      if (result.isErr()) {
-        expect(result.error).toBe(ERRORS.DATABASE_ERROR);
+      expect(result.isOk()).toBe(true);
+      if (result.isOk()) {
+        expect(result.value.data).toHaveLength(1);
+        expect(result.value.pagination.hasNext).toBe(false);
+        expect(result.value.pagination.nextCursor).toBe(mockAuthor.id);
+        expect(result.value.data[0]).toEqual(expect.objectContaining({
+          id: mockAuthor.id,
+          name: mockAuthor.name,
+          email: mockAuthor.email,
+          is_active: mockAuthor.is_active,
+        }));
+        // Should not contain password_hash
+        expect(result.value.data[0]).not.toHaveProperty('password_hash');
       }
     });
   });

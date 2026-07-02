@@ -1,12 +1,12 @@
 import request from 'supertest';
 import express from 'express';
-import authorRouter from './author.route.ts';
-import { ERRORS } from '@utils/error.ts';
+import authorRouter from './author.route';
+import { ERRORS } from '@utils/error';
 import { ok, err } from 'neverthrow';
-import { Author } from '@models/author.model.ts';
+import { Author } from '@models/author.model';
 
 // Mock the author controller
-jest.mock('@controller/author.controller.ts', () => ({
+jest.mock('@controller/author.controller', () => ({
   updateAuthorProfile: jest.fn(),
   getPaginatedAllAuthors: jest.fn(),
   getAuthorById: jest.fn(),
@@ -18,7 +18,7 @@ jest.mock('@controller/author.controller.ts', () => ({
   getProfile: jest.fn(),
 }));
 
-jest.mock('../config/env.ts', () => {
+jest.mock('../config/env', () => {
     return {
         JWT_SECRET: 'test-secret',
     }
@@ -35,9 +35,9 @@ import {
   signupAuthor,
   loginAuthor,
   getProfile,
-} from '@controller/author.controller.ts';
-import { JWT_SECRET } from '../config/env.ts';
-import { createAuthToken, createExpiredAuthToken } from '@utils/jwt.ts';
+} from '@controller/author.controller';
+import { JWT_SECRET } from '../config/env';
+import { createAuthToken, createExpiredAuthToken } from '@utils/jwt';
 
 const mockUpdateAuthorProfile = updateAuthorProfile as jest.MockedFunction<typeof updateAuthorProfile>;
 const mockGetPaginatedAllAuthors = getPaginatedAllAuthors as jest.MockedFunction<typeof getPaginatedAllAuthors>;
@@ -99,6 +99,7 @@ const mockAuthResponse = {
     about: 'Test author bio',
     profession: 'Writer',
     profile_photo_url: 'https://example.com/profile.jpg',
+    is_active: true,
     token: 'mock-access-token',
     refresh_token: 'mock-refresh-token'
 };
@@ -113,7 +114,7 @@ describe('Author Router', () => {
       // Arrange
       const mockAuthors = {
         data: [mockAuthor, { ...mockAuthor, id: 2, email: 'test2@author.com' }],
-        pagination: { current_page: 1, per_page: 10, total_count: 2, total_pages: 1 }
+        pagination: { hasNext: false, nextCursor: 0 }
       };
       
       mockGetPaginatedAllAuthors.mockResolvedValue(ok(mockAuthors));
@@ -121,13 +122,14 @@ describe('Author Router', () => {
 
       // Act
       const response = await request(app)
-        .get('/author/all?page=1&limit=10')
+        .get('/author/all?cursor=1&limit=10')
         .set('Authorization', `Bearer ${token}`)
         .expect(200);
 
       // Assert
       expect(response.body.success).toBe(true);
-      expect(response.body.data).toEqual(JSON.parse(JSON.stringify(mockAuthors)));
+      expect(response.body.data).toEqual(JSON.parse(JSON.stringify(mockAuthors.data)));
+      expect(response.body.pagination).toEqual(JSON.parse(JSON.stringify(mockAuthors.pagination)));
       expect(response.body.message).toBe('Authors fetched successfully');
     });
 
@@ -135,7 +137,7 @@ describe('Author Router', () => {
       // Arrange
       const mockAuthors = {
         data: [mockAuthor],
-        pagination: { current_page: 1, per_page: 10, total_count: 1, total_pages: 1 }
+        pagination: { hasNext: false, nextCursor: 0 }
       };
       
       mockGetPaginatedAllAuthors.mockResolvedValue(ok(mockAuthors));
@@ -143,13 +145,15 @@ describe('Author Router', () => {
 
       // Act
       const response = await request(app)
-        .get('/author/all?page=1&limit=10&search=test')
+        .get('/author/all?cursor=1&limit=10')
         .set('Authorization', `Bearer ${token}`)
         .expect(200);
 
       // Assert
       expect(response.body.success).toBe(true);
-      expect(response.body.data).toEqual(JSON.parse(JSON.stringify(mockAuthors)));
+      expect(response.body.data).toEqual(JSON.parse(JSON.stringify(mockAuthors.data)));
+      expect(response.body.pagination).toEqual(JSON.parse(JSON.stringify(mockAuthors.pagination)));
+      expect(response.body.message).toBe('Authors fetched successfully');
     });
 
     it('should return error when user is not admin', async () => {
@@ -188,14 +192,14 @@ describe('Author Router', () => {
 
       // Act
       const response = await request(app)
-        .get('/author/all')
+        .get('/author/all?cursor=1&limit=10')
         .set('Authorization', `Bearer ${token}`)
         .expect(500);
 
       // Assert
       expect(response.body.success).toBe(false);
-      expect(response.body.error.code).toBe(controllerError.code);
-      expect(response.body.error.message).toBe(controllerError.message);
+      expect(response.body.error.code).toBe(ERRORS.INTERNAL_SERVER_ERROR.code);
+      expect(response.body.error.message).toBe(ERRORS.INTERNAL_SERVER_ERROR.message);
     });
   });
 

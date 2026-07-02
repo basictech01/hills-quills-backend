@@ -32,24 +32,42 @@ CREATE TABLE articles (
   id             INT AUTO_INCREMENT PRIMARY KEY,
   author_id      INT NOT NULL,
   title          VARCHAR(255) NOT NULL,
-  description    TEXT,
   content        LONGTEXT,
   category       VARCHAR(100) NOT NULL,
   region         VARCHAR(100),
   image          VARCHAR(255),
   status         ENUM('draft','pending','approved','rejected') NOT NULL DEFAULT 'draft',
   rejection_reason TEXT,
-  is_top_news    BOOLEAN NOT NULL DEFAULT FALSE,
   publish_date   DATETIME,
   created_at     DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
   updated_at     DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
   INDEX idx_status (status),
   INDEX idx_category (category),
   INDEX idx_region (region),
-  INDEX idx_top_news (is_top_news),
   INDEX idx_publish_date (publish_date),
   FULLTEXT INDEX idx_search (title, content)
 );
+
+CREATE TABLE article_views (
+  article_id INT PRIMARY KEY,
+  views BIGINT DEFAULT 0
+);
+
+
+CREATE TABLE tags (
+  id          INT AUTO_INCREMENT PRIMARY KEY,
+  name        VARCHAR(100) NOT NULL UNIQUE
+);
+
+
+CREATE TABLE article_tags (
+  article_id  INT NOT NULL,
+  tag_id      INT NOT NULL,
+  PRIMARY KEY (article_id, tag_id),  -- composite PK prevents duplicates
+  INDEX idx_tag (tag_id)
+);
+
+
 
 
 -- ========================================
@@ -59,12 +77,20 @@ CREATE TABLE web_stories (
   id           INT AUTO_INCREMENT PRIMARY KEY,
   author_id    INT NOT NULL,
   title        VARCHAR(255) NOT NULL,
-  status       ENUM('draft','published') NOT NULL DEFAULT 'draft',
-  region       VARCHAR(100),
+  cover_image_url text,
+  status       ENUM('draft','pending','approved','rejected') NOT NULL DEFAULT 'draft',
+  region       VARCHAR(100) NOT NULL,
+  rejection_reason TEXT;
+  category     VARCHAR(100) NOT NULL,
   created_at   DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
-  updated_at   DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
-  FOREIGN KEY (author_id) REFERENCES authors(id) ON DELETE RESTRICT
+  updated_at   DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
 );
+
+CREATE TABLE web_stories_views (
+  web_stories_id INT PRIMARY KEY,
+  views BIGINT DEFAULT 0
+);
+
 
 
 
@@ -75,8 +101,15 @@ CREATE TABLE slides (
   image_url     VARCHAR(255) NOT NULL,
   caption       VARCHAR(255),
   slide_order   INT NOT NULL,
-  FOREIGN KEY (web_story_id) REFERENCES web_stories(id) ON DELETE CASCADE,
   UNIQUE KEY uniq_slide_order (web_story_id, slide_order)
+);
+
+
+CREATE TABLE web_story_tags (
+  web_story_id INT NOT NULL,
+  tag_id     INT NOT NULL,
+  PRIMARY KEY (web_story_id, tag_id),
+  INDEX idx_tag (tag_id)
 );
 
 
@@ -92,5 +125,5 @@ CREATE TABLE ads (
   link_url            VARCHAR(255),
   description         TEXT,
   created_at          DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
-  updated_at          DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  updated_at          DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
 );

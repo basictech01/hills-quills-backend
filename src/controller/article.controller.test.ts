@@ -1,10 +1,11 @@
 import { ERRORS, RequestError } from "../utils/error.ts";
 import { 
   ArticlePublishedView,
-  ArticleCategory,
-  UttarakhandRegion,
   Article
 } from "../models/article.model.ts";
+import { Category } from "../types/category.ts";
+import { Region } from "../types/region.ts";
+import { Status } from "../types/status.ts";
 import { err, ok } from "neverthrow";
 import {
   getApprovedArticles,
@@ -14,11 +15,19 @@ import {
   getApprovedArticleById,
   getArticles,
   getPendingArticles,
-  createArticle,
+  createArticleLegacy as createArticle,
   approveArticle,
   rejectArticle,
   deleteArticle,
-  updateArticle
+  updateArticleLegacy as updateArticle,
+  getApprovedArticlesByTag,
+  getApprovedForEachRegion,
+  getArticleByID,
+  updateArticleStatus,
+  getTagsForArticle,
+  getApprovedTopArticles,
+  getApprovedGarhwalArticles,
+  getApprovedKumaonArticles
 } from "./article.controller.ts";
 
 // Mock the repository module
@@ -37,35 +46,52 @@ jest.mock("../repositories/article.repository.ts", () => ({
     delete: jest.fn(),
     findById: jest.fn(),
     update: jest.fn(),
+    getApprovedArticlesByTag: jest.fn(),
+    getApprovedArticlesFromEachRegion: jest.fn(),
+    getArticleByID: jest.fn(),
+    incrementViewCount: jest.fn(),
+    getArticleTags: jest.fn(),
+    addTagsToArticle: jest.fn(),
+    getTopApprovedArticles: jest.fn(),
+    getApprovedArticlesForRegions: jest.fn(),
+  },
+}));
+
+// Mock the author repository
+jest.mock("../repositories/author.repository.ts", () => ({
+  AuthorRepository: {
+    getAuthorById: jest.fn(),
   },
 }));
 
 import { ArticleRepository } from "../repositories/article.repository.ts";
+import { AuthorRepository } from "../repositories/author.repository.ts";
 
-// Get the mocked instance
+// Get the mocked instances
 const mockArticleRepository = ArticleRepository as jest.Mocked<typeof ArticleRepository>;
+const mockAuthorRepository = AuthorRepository as jest.Mocked<typeof AuthorRepository>;
 
 // Test data
 const mockArticlePublishedView: ArticlePublishedView = {
   id: 1,
   title: "Test Article",
-  description: "Test article description",
   content: "Test article content",
   author_id: 1,
-  category: "politics",
-  region: "dehradun",
+  category: Category.Politics,
+  region: Region.Dehradun,
   image: "https://example.com/image.jpg",
   publish_date: new Date("2025-01-01T00:00:00.000Z"),
+  tags: [],
+  updated_at: new Date("2025-01-01T00:00:00.000Z"),
 } as ArticlePublishedView;
 
 const mockArticle: Article = {
   id: 1,
   author_id: 1,
   title: "Test Article",
-  description: "Test article description",
   content: "Test article content",
-  category: "politics",
-  region: "dehradun",
+  category: Category.Politics,
+  region: Region.Dehradun,
   image: "https://example.com/image.jpg",
   status: "pending",
   rejection_reason: null,
@@ -80,7 +106,7 @@ const mockArticleList: ArticlePublishedView[] = [
     ...mockArticlePublishedView,
     id: 2,
     title: "Second Article",
-    category: "tourism",
+    category: Category.Tourism,
   } as ArticlePublishedView,
 ];
 
@@ -94,6 +120,34 @@ const mockFullArticleList: Article[] = [
   } as Article,
 ];
 
+// Additional mock data for new tests
+const mockAuthor = {
+  id: 1,
+  name: "Test Author",
+  email: "test@example.com",
+  profile_photo_url: "https://example.com/profile.jpg",
+  about: "Test author bio",
+  profession: "Journalist",
+  password_hash: "hashed_password",
+  is_active: true,
+  created_at: new Date("2025-01-01T00:00:00.000Z"),
+} as any; // Using 'as any' to satisfy RowDataPacket requirements
+
+const mockTags = [
+  { id: 1, name: "technology" } as any, // Using 'as any' to satisfy RowDataPacket requirements
+  { id: 2, name: "politics" } as any,
+];
+
+const mockArticleWithAuthor = {
+  ...mockArticle,
+  author_name: mockAuthor.name,
+  author_email: mockAuthor.email,
+  author_profile_photo_url: mockAuthor.profile_photo_url,
+  author_about: mockAuthor.about,
+  author_profession: mockAuthor.profession,
+  tags: mockTags.map(tag => tag.name),
+};
+
 describe("Article Controller", () => {
   beforeEach(() => {
     jest.clearAllMocks();
@@ -104,7 +158,7 @@ describe("Article Controller", () => {
       // Arrange
       const cursor = 0;
       const limit = 10;
-      mockArticleRepository.getApprovedArticles.mockResolvedValue(ok(mockArticleList));
+      mockArticleRepository.getApprovedArticles.mockResolvedValue(ok(mockFullArticleList));
 
       // Act
       const result = await getApprovedArticles(cursor, limit);
@@ -141,7 +195,7 @@ describe("Article Controller", () => {
       const cursor = 0;
       const limit = 10;
       const search = "test";
-      mockArticleRepository.searchApprovedArticles.mockResolvedValue(ok([mockArticlePublishedView]));
+      mockArticleRepository.searchApprovedArticles.mockResolvedValue(ok([mockArticle]));
 
       // Act
       const result = await searchApprovedArticles(cursor, limit, search);
@@ -178,7 +232,7 @@ describe("Article Controller", () => {
       const category = "politics";
       const cursor = 0;
       const limit = 10;
-      mockArticleRepository.getApprovedArticlesByCategory.mockResolvedValue(ok([mockArticlePublishedView]));
+      mockArticleRepository.getApprovedArticlesByCategory.mockResolvedValue(ok([mockArticle]));
 
       // Act
       const result = await getApprovedArticlesByCategory(category, cursor, limit);
@@ -187,7 +241,7 @@ describe("Article Controller", () => {
       expect(result.isOk()).toBe(true);
       if (result.isOk()) {
         expect(result.value).toHaveLength(1);
-        expect(result.value[0].category).toBe("politics");
+        expect(result.value[0].category).toBe(Category.Politics);
       }
     });
 
@@ -231,7 +285,7 @@ describe("Article Controller", () => {
       const region = "dehradun";
       const cursor = 0;
       const limit = 10;
-      mockArticleRepository.getApprovedArticlesByRegion.mockResolvedValue(ok([mockArticlePublishedView]));
+      mockArticleRepository.getApprovedArticlesByRegion.mockResolvedValue(ok([mockArticle]));
 
       // Act
       const result = await getApprovedArticlesByRegion(region, cursor, limit);
@@ -240,7 +294,7 @@ describe("Article Controller", () => {
       expect(result.isOk()).toBe(true);
       if (result.isOk()) {
         expect(result.value).toHaveLength(1);
-        expect(result.value[0].region).toBe("dehradun");
+        expect(result.value[0].region).toBe(Region.Dehradun);
       }
     });
 
@@ -282,8 +336,9 @@ describe("Article Controller", () => {
     it("should successfully return article by ID", async () => {
       // Arrange
       const id = 1;
-      mockArticleRepository.getApprovedArticleByID.mockResolvedValue(ok(mockArticlePublishedView));
-
+      mockArticleRepository.getApprovedArticleByID.mockResolvedValue(ok(mockArticle));
+      mockAuthorRepository.getAuthorById.mockResolvedValue(ok(mockAuthor));
+      mockArticleRepository.getArticleTags.mockResolvedValue(ok(mockTags));
       // Act
       const result = await getApprovedArticleById(id);
 
@@ -721,6 +776,345 @@ describe("Article Controller", () => {
 
       // Act
       const result = await updateArticle(id, authorId, title);
+
+      // Assert
+      expect(result.isErr()).toBe(true);
+      if (result.isErr()) {
+        expect(result.error).toBe(ERRORS.DATABASE_ERROR);
+      }
+    });
+  });
+
+  describe("getApprovedArticlesByTag", () => {
+    it("should successfully return articles by tag", async () => {
+      // Arrange
+      const tag = "technology";
+      const cursor = 0;
+      const limit = 10;
+      mockArticleRepository.getApprovedArticlesByTag.mockResolvedValue(ok([mockArticle]));
+
+      // Act
+      const result = await getApprovedArticlesByTag(tag, cursor, limit);
+
+      // Assert
+      expect(result.isOk()).toBe(true);
+      if (result.isOk()) {
+        expect(result.value).toHaveLength(1);
+        expect(result.value[0].title).toBe("Test Article");
+      }
+    });
+
+    it("should handle database error", async () => {
+      // Arrange
+      const tag = "technology";
+      const cursor = 0;
+      const limit = 10;
+      mockArticleRepository.getApprovedArticlesByTag.mockResolvedValue(err(ERRORS.DATABASE_ERROR));
+
+      // Act
+      const result = await getApprovedArticlesByTag(tag, cursor, limit);
+
+      // Assert
+      expect(result.isErr()).toBe(true);
+      if (result.isErr()) {
+        expect(result.error).toBe(ERRORS.DATABASE_ERROR);
+      }
+    });
+  });
+
+  describe("getApprovedForEachRegion", () => {
+    it("should successfully return approved articles from each region", async () => {
+      // Arrange
+      mockArticleRepository.getApprovedArticlesFromEachRegion.mockResolvedValue(ok([mockArticle]));
+
+      // Act
+      const result = await getApprovedForEachRegion();
+
+      // Assert
+      expect(result.isOk()).toBe(true);
+      if (result.isOk()) {
+        expect(result.value).toHaveLength(1);
+        expect(result.value[0].title).toBe("Test Article");
+      }
+    });
+
+    it("should handle database error", async () => {
+      // Arrange
+      mockArticleRepository.getApprovedArticlesFromEachRegion.mockResolvedValue(err(ERRORS.DATABASE_ERROR));
+
+      // Act
+      const result = await getApprovedForEachRegion();
+
+      // Assert
+      expect(result.isErr()).toBe(true);
+      if (result.isErr()) {
+        expect(result.error).toBe(ERRORS.DATABASE_ERROR);
+      }
+    });
+  });
+
+  describe("getArticleByID", () => {
+    it("should successfully return article by ID with author info", async () => {
+      // Arrange
+      const id = 1;
+      mockArticleRepository.getArticleByID.mockResolvedValue(ok(mockArticle));
+      mockAuthorRepository.getAuthorById.mockResolvedValue(ok(mockAuthor));
+      mockArticleRepository.getArticleTags.mockResolvedValue(ok(mockTags));
+
+      // Act
+      const result = await getArticleByID(id);
+
+      // Assert
+      expect(result.isOk()).toBe(true);
+      if (result.isOk()) {
+        expect(result.value.id).toBe(id);
+        expect(result.value.author_name).toBe(mockAuthor.name);
+        expect(result.value.tags).toEqual(["technology", "politics"]);
+      }
+    });
+
+    it("should return error when article not found", async () => {
+      // Arrange
+      const id = 999;
+      mockArticleRepository.getArticleByID.mockResolvedValue(err(ERRORS.ARTICLE_NOT_FOUND));
+
+      // Act
+      const result = await getArticleByID(id);
+
+      // Assert
+      expect(result.isErr()).toBe(true);
+      if (result.isErr()) {
+        expect(result.error).toBe(ERRORS.ARTICLE_NOT_FOUND);
+      }
+    });
+
+    it("should return error when author not found", async () => {
+      // Arrange
+      const id = 1;
+      mockArticleRepository.getArticleByID.mockResolvedValue(ok(mockArticle));
+      mockAuthorRepository.getAuthorById.mockResolvedValue(err(ERRORS.AUTHOR_NOT_FOUND));
+
+      // Act
+      const result = await getArticleByID(id);
+
+      // Assert
+      expect(result.isErr()).toBe(true);
+      if (result.isErr()) {
+        expect(result.error).toBe(ERRORS.AUTHOR_NOT_FOUND);
+      }
+    });
+  });
+
+  describe("updateArticleStatus", () => {
+    it("should successfully approve article", async () => {
+      // Arrange
+      const id = 1;
+      const status = Status.Approved;
+      const approvedArticle = { ...mockArticle, status: "approved" as const };
+      mockArticleRepository.findById.mockResolvedValue(ok(mockArticle));
+      mockArticleRepository.updateStatusWithReason.mockResolvedValue(ok(approvedArticle));
+
+      // Act
+      const result = await updateArticleStatus(id, status);
+
+      // Assert
+      expect(result.isOk()).toBe(true);
+      if (result.isOk()) {
+        expect(result.value.status).toBe("approved");
+      }
+    });
+
+    it("should successfully reject article with reason", async () => {
+      // Arrange
+      const id = 1;
+      const status = Status.Rejected;
+      const rejectionReason = "Content violates guidelines";
+      const rejectedArticle = { ...mockArticle, status: "rejected" as const, rejection_reason: rejectionReason };
+      mockArticleRepository.findById.mockResolvedValue(ok(mockArticle));
+      mockArticleRepository.updateStatusWithReason.mockResolvedValue(ok(rejectedArticle));
+
+      // Act
+      const result = await updateArticleStatus(id, status, rejectionReason);
+
+      // Assert
+      expect(result.isOk()).toBe(true);
+      if (result.isOk()) {
+        expect(result.value.status).toBe("rejected");
+        expect(result.value.rejection_reason).toBe(rejectionReason);
+      }
+    });
+
+    it("should return error when rejecting without reason", async () => {
+      // Arrange
+      const id = 1;
+      const status = Status.Rejected;
+      mockArticleRepository.findById.mockResolvedValue(ok(mockArticle));
+
+      // Act
+      const result = await updateArticleStatus(id, status);
+
+      // Assert
+      expect(result.isErr()).toBe(true);
+      if (result.isErr()) {
+        expect(result.error).toBe(ERRORS.REJECTION_REASON_REQUIRED);
+      }
+    });
+
+    it("should return error when article not found", async () => {
+      // Arrange
+      const id = 999;
+      const status = Status.Approved;
+      mockArticleRepository.findById.mockResolvedValue(err(ERRORS.ARTICLE_NOT_FOUND));
+
+      // Act
+      const result = await updateArticleStatus(id, status);
+
+      // Assert
+      expect(result.isErr()).toBe(true);
+      if (result.isErr()) {
+        expect(result.error).toBe(ERRORS.ARTICLE_NOT_FOUND);
+      }
+    });
+  });
+
+  describe("getTagsForArticle", () => {
+    it("should successfully return tags for article", async () => {
+      // Arrange
+      const id = 1;
+      mockArticleRepository.getArticleTags.mockResolvedValue(ok(mockTags));
+
+      // Act
+      const result = await getTagsForArticle(id);
+
+      // Assert
+      expect(result.isOk()).toBe(true);
+      if (result.isOk()) {
+        expect(result.value).toEqual(["technology", "politics"]);
+      }
+    });
+
+    it("should handle database error", async () => {
+      // Arrange
+      const id = 1;
+      mockArticleRepository.getArticleTags.mockResolvedValue(err(ERRORS.DATABASE_ERROR));
+
+      // Act
+      const result = await getTagsForArticle(id);
+
+      // Assert
+      expect(result.isErr()).toBe(true);
+      if (result.isErr()) {
+        expect(result.error).toBe(ERRORS.DATABASE_ERROR);
+      }
+    });
+  });
+
+  describe("getApprovedTopArticles", () => {
+    it("should successfully return top approved articles", async () => {
+      // Arrange
+      const cursor = 0;
+      const limit = 5;
+      mockArticleRepository.getTopApprovedArticles.mockResolvedValue(ok([mockArticle]));
+
+      // Act
+      const result = await getApprovedTopArticles(cursor, limit);
+
+      // Assert
+      expect(result.isOk()).toBe(true);
+      if (result.isOk()) {
+        expect(result.value).toHaveLength(1);
+        expect(result.value[0].title).toBe("Test Article");
+      }
+    });
+
+    it("should handle database error", async () => {
+      // Arrange
+      const cursor = 0;
+      const limit = 5;
+      mockArticleRepository.getTopApprovedArticles.mockResolvedValue(err(ERRORS.DATABASE_ERROR));
+
+      // Act
+      const result = await getApprovedTopArticles(cursor, limit);
+
+      // Assert
+      expect(result.isErr()).toBe(true);
+      if (result.isErr()) {
+        expect(result.error).toBe(ERRORS.DATABASE_ERROR);
+      }
+    });
+  });
+
+  describe("getApprovedGarhwalArticles", () => {
+    it("should successfully return approved Garhwal articles", async () => {
+      // Arrange
+      const cursor = 0;
+      const limit = 10;
+      mockArticleRepository.getApprovedArticlesForRegions.mockResolvedValue(ok([mockArticle]));
+
+      // Act
+      const result = await getApprovedGarhwalArticles(cursor, limit);
+
+      // Assert
+      expect(result.isOk()).toBe(true);
+      if (result.isOk()) {
+        expect(result.value).toHaveLength(1);
+        expect(result.value[0].title).toBe("Test Article");
+      }
+      expect(mockArticleRepository.getApprovedArticlesForRegions).toHaveBeenCalledWith(
+        [Region.PauriGarhwal, Region.TehriGarhwal, Region.Dehradun, Region.Haridwar, Region.Chamoli, Region.Rudraprayag, Region.Uttarkashi],
+        cursor,
+        limit
+      );
+    });
+
+    it("should handle database error", async () => {
+      // Arrange
+      const cursor = 0;
+      const limit = 10;
+      mockArticleRepository.getApprovedArticlesForRegions.mockResolvedValue(err(ERRORS.DATABASE_ERROR));
+
+      // Act
+      const result = await getApprovedGarhwalArticles(cursor, limit);
+
+      // Assert
+      expect(result.isErr()).toBe(true);
+      if (result.isErr()) {
+        expect(result.error).toBe(ERRORS.DATABASE_ERROR);
+      }
+    });
+  });
+
+  describe("getApprovedKumaonArticles", () => {
+    it("should successfully return approved Kumaon articles", async () => {
+      // Arrange
+      const cursor = 0;
+      const limit = 10;
+      mockArticleRepository.getApprovedArticlesForRegions.mockResolvedValue(ok([mockArticle]));
+
+      // Act
+      const result = await getApprovedKumaonArticles(cursor, limit);
+
+      // Assert
+      expect(result.isOk()).toBe(true);
+      if (result.isOk()) {
+        expect(result.value).toHaveLength(1);
+        expect(result.value[0].title).toBe("Test Article");
+      }
+      expect(mockArticleRepository.getApprovedArticlesForRegions).toHaveBeenCalledWith(
+        [Region.Almora, Region.Bageshwar, Region.Champawat, Region.Nainital, Region.Pithoragarh, Region.UdhamSinghNagar],
+        cursor,
+        limit
+      );
+    });
+
+    it("should handle database error", async () => {
+      // Arrange
+      const cursor = 0;
+      const limit = 10;
+      mockArticleRepository.getApprovedArticlesForRegions.mockResolvedValue(err(ERRORS.DATABASE_ERROR));
+
+      // Act
+      const result = await getApprovedKumaonArticles(cursor, limit);
 
       // Assert
       expect(result.isErr()).toBe(true);

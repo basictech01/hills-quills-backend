@@ -12,7 +12,7 @@ services:
     ports:
       - "3307:3306"
     volumes:
-      - db_data:/var/lib/mysql
+      - ./database/db_data:/var/lib/mysql
       - ./src/database/01-tables.sql:/docker-entrypoint-initdb.d/01-tables.sql
       - ./src/database/02-data.sql:/docker-entrypoint-initdb.d/02-data.sql
     healthcheck:
@@ -42,9 +42,11 @@ services:
       DB_NAME: hills_quills
       DB_PORT: 3306
       PORT: 3000
-      CLOUDINARY_URL: teststring
+      CONTAINER_NAME: images
+      AZURE_STORAGE_CONNECTION_STRING: your_azure_storage_connection_string
+      FILE_CREATION_SECRET_KEY: your_file_creation_secret_key
       CORS_ORIGIN: '*'
-      JWT_EXPIRES_IN: 1d
+      JWT_EXPIRES_IN: 36w
       JWT_SECRET: your_jwt_secret_key
       SMTP_HOST: smtp.mailtrap.io
       SMTP_PORT: 2525

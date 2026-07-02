@@ -19,9 +19,8 @@ const SCHEMA = {
     profile_photo_url: z.string().url().optional(),
   }),
   GET_ALL_AUTHORS: z.object({
-    page: z.coerce.number().min(1).default(1),
+    cursor: z.coerce.number(),
     limit: z.coerce.number().min(1).default(10),
-    search: z.string().optional(),
   }),
   UPDATE_AUTHOR_STATUS: z.object({
     authorID: z.number().int().positive(),
@@ -54,9 +53,9 @@ authorRouter.get(
   }),
   async function (req: Request, res: Response, next: NextFunction) {
     const query = SCHEMA.GET_ALL_AUTHORS.parse(req.query);
-    const { page, limit, search } = query;
+    const { cursor, limit } = query;
 
-    const result = await getPaginatedAllAuthors(page, limit, search);
+    const result = await getPaginatedAllAuthors(cursor, limit);
     result.match(
       (data) => res.json(successResponse(data, 'Authors fetched successfully')),
       (error) => next(error)

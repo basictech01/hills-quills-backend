@@ -134,12 +134,12 @@ export class AuthorRepositoryImpl implements IAuthorRepository {
   }
 
   // Get all authors with pagination
-  async getAllAuthors(limit: number, offset: number): Promise<Result<Author[], RequestError>> {
+  async getAllAuthors(cursor: number, limit: number): Promise<Result<Author[], RequestError>> {
     try {
       const [rows] = await db.query<Author[]>(
         `SELECT id, name, email, about, profession, profile_photo_url, is_active, created_at
-         FROM authors LIMIT ? OFFSET ?`,
-        [limit, offset]
+         FROM authors WHERE id < ? LIMIT ?`,
+        [cursor, limit]
       );
       return ok(rows);
     } catch (error) {

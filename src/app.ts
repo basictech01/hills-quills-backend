@@ -12,12 +12,11 @@ import adminRouter from "./routes/admin.route.ts";
 import authorRouter from "./routes/author.route.ts";
 import uploadRouter from "./routes/upload.route.ts";
 import adsRouter from "./routes/ads.route.ts";
-import dotenv from "dotenv";
-import { configureCloudinary } from "./services/imageUpload.service.ts";
+import webStoryRouter from "./routes/web-story.route.ts";
+import tagRouter from "./routes/tag.route.ts";
 
 async function start() {
   const app: Application = express();
-  configureCloudinary();
 
   // Rate limiting middleware
   app.use(limiter);
@@ -49,11 +48,13 @@ async function start() {
     app.use('/api/articles', articleRouter);
     app.use('/api/admin', adminRouter);
     app.use('/api/author', authorRouter);
-    app.use('/api/upload-image', uploadRouter);
+    app.use('/api/upload', uploadRouter);
     app.use('/api/ads', adsRouter);
+    app.use('/api/web_stories', webStoryRouter);
+    app.use('/api/tags', tagRouter);
 
 
-    //erros 
+    //errors 
     app.use(notFoundHandler);
 
   app.listen(PORT, async () => {

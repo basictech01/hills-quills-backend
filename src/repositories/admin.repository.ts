@@ -53,7 +53,7 @@ class AdminRepositoryImpl implements IAdminRepository {
     async getAdminById(id: number): Promise<Result<Admin, RequestError>> {
         try {
             const [rows] = await db.query<Admin[]>(
-                "SELECT id, email, created_at FROM admins WHERE id = ?",
+                "SELECT * FROM admins WHERE id = ?",
                 [id]
             );
             if (rows.length === 0) {

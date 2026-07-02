@@ -19,9 +19,9 @@ export const AUTHOR_TABLE = 'authors';
 export interface Author extends RowDataPacket {
   id: number;
   name: string;
-  about: string | null;
-  profession: string | null;
-  profile_photo_url: string | null;
+  about: string;
+  profession: string ;
+  profile_photo_url: string ;
   email: string;
   password_hash: string;
   is_active: boolean;
@@ -34,6 +34,7 @@ export type AuthorView = {
   about: string | null;
   profession: string | null;
   profile_photo_url: string | null;
+  is_active: boolean;
   email: string;
 }
 
@@ -45,5 +46,6 @@ export const convertAuthorToView = (author: Author) => {
     profession: author.profession,
     profile_photo_url: author.profile_photo_url,
     email: author.email,
+    is_active: author.is_active,
   };
 };

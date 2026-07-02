@@ -16,7 +16,7 @@ export function createAuthToken(user: TokenData): string {
     }
     
     const token = jwt.sign(user, JWT_SECRET, {
-        expiresIn: JWT_EXPIRES_IN || '24h'
+        expiresIn: JWT_EXPIRES_IN || '36W'
     } as SignOptions);
     
     return token;

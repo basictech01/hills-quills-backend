@@ -1,5 +1,5 @@
 import { ERRORS, RequestError } from "../utils/error.ts";
-import { Admin, AdminView } from "@models/admin.model.ts";
+import { Admin, AdminView } from "../models/admin.model.ts";
 import { err, ok, Result } from "neverthrow";
 import {
   getProfile,
@@ -9,8 +9,7 @@ import {
   refreshToken
 } from "./admin.controller.ts";
 
-import { IAdminRepository } from "@repositories/admin.repository.ts";
-import { TokenData } from "@utils/jwt.ts";
+import { TokenData } from "../utils/jwt.ts";
 
 
 // Mock bcryptjs
@@ -22,7 +21,7 @@ jest.mock("bcryptjs", () => ({
 import bcrypt from "bcryptjs";
 
 // Mock JWT utility functions
-jest.mock("@utils/jwt.ts", () => ({
+jest.mock("../utils/jwt.ts", () => ({
   createAuthToken: jest.fn(),
   createRefreshToken: jest.fn(),
   decodeRefreshToken: jest.fn(),
@@ -41,10 +40,10 @@ jest.mock("../repositories/admin.repository.ts", () => ({
 
 // Import the mocked modules after mocking
 import { AdminRepository } from "../repositories/admin.repository.ts";
-import { createAuthToken, createRefreshToken, decodeRefreshToken } from "@utils/jwt.ts";
+import { createAuthToken, createRefreshToken, decodeRefreshToken } from "../utils/jwt.ts";
 
 // Create typed mocks from the imported repositories
-const mockAdminRepository = AdminRepository as unknown as jest.Mocked<IAdminRepository>;
+const mockAdminRepository = AdminRepository as jest.Mocked<typeof AdminRepository>;
 const mockBcrypt = bcrypt as jest.Mocked<typeof bcrypt>;
 const mockCreateAuthToken = createAuthToken as jest.MockedFunction<typeof createAuthToken>;
 const mockCreateRefreshToken = createRefreshToken as jest.MockedFunction<typeof createRefreshToken>;
@@ -54,7 +53,6 @@ const mockDecodeRefreshToken = decodeRefreshToken as jest.MockedFunction<typeof 
 const mockAdmin: Admin = {
   id: 1,
   email: "test@admin.com",
-  username: "testadmin",
   password_hash: "$2b$10$abcdefghijklmnopqrstuv",
   role: "editor" as const,
   created_at: new Date("2025-01-01T00:00:00.000Z"),
@@ -70,7 +68,6 @@ const mockTokenData: TokenData = {
   id: 1,
   is_admin: true,
   email: "test@admin.com",
-  username: "testadmin",
 };
 
 const mockToken = "mock.jwt.token";
@@ -95,7 +92,6 @@ describe("Admin Controller", () => {
       if (result.isOk()) {
         expect(result.value).toEqual({
           id: mockAdmin.id,
-          username: mockAdmin.username,
           email: mockAdmin.email,
           role: mockAdmin.role,
         });
