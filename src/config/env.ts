@@ -27,6 +27,6 @@ export const SMTP_USER = process.env.SMTP_USER;
 export const SMTP_PASS = process.env.SMTP_PASS;
 export const FROM_EMAIL = process.env.FROM_EMAIL;
 export const FILE_CREATION_SECRET_KEY = process.env.FILE_CREATION_SECRET_KEY;
-export const AZURE_STORAGE_CONNECTION_STRING = process.env.FILE_CREATION_SECRET_KEY;
+export const AZURE_STORAGE_CONNECTION_STRING = process.env.AZURE_STORAGE_CONNECTION_STRING;
 export const CONTAINER_NAME = "images";
 
